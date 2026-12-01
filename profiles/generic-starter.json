@@ -1,0 +1,28 @@
+{
+  "id": "generic-starter",
+  "name": "Generic Web Project (Starter)",
+  "domain": "https://example.com",
+  "repo_path": "",
+  "language": "en",
+  "country": "us",
+  "trends_geo": "",
+  "anchor_keyword": "seo tools",
+  "article_base_dir": "blog",
+  "central_hub_pages": [
+    "blog/index.html",
+    "sitemap.xml"
+  ],
+  "toggles": {
+    "trends_enabled": true,
+    "serp_peek_enabled": true,
+    "kanban_enabled": true,
+    "astro_radar_enabled": false,
+    "hide_covered_duplicates": true
+  },
+  "interactive_widgets": [],
+  "seed_suggestions": [
+    "keyword research guide",
+    "technical seo checklist",
+    "internal linking strategy"
+  ]
+}

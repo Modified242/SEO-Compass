@@ -1,0 +1,89 @@
+{
+  "id": "astro-insight",
+  "name": "Astro Insight",
+  "domain": "https://astroinsight.space",
+  "repo_path": "../Astro-Insight",
+  "language": "en",
+  "country": "us",
+  "trends_geo": "",
+  "anchor_keyword": "daily horoscope",
+  "article_base_dir": "articles",
+  "central_hub_pages": [
+    "pages/articles.html",
+    "sitemap.xml"
+  ],
+  "toggles": {
+    "trends_enabled": true,
+    "serp_peek_enabled": true,
+    "kanban_enabled": true,
+    "astro_radar_enabled": true,
+    "hide_covered_duplicates": true
+  },
+  "interactive_widgets": [
+    {
+      "id": "sync",
+      "name": "Cosmic Resonance Engine (Natal Synastry)",
+      "url": "/#sync",
+      "trigger_terms": [
+        "compatibility",
+        "synastry",
+        "match",
+        "matches",
+        "love",
+        "relationship",
+        "dating",
+        "marry",
+        "soulmate",
+        "venus",
+        "mars"
+      ],
+      "cta_copy": "Test your exact birth-date Moon, Venus & Mars chemistry in the Cosmic Resonance Engine (/#sync)."
+    },
+    {
+      "id": "tarot",
+      "name": "The Arcana Spread (3-Card Tarot)",
+      "url": "/#tarot",
+      "trigger_terms": [
+        "tarot",
+        "card",
+        "cards",
+        "arcana",
+        "temperance",
+        "spread",
+        "wands",
+        "cups",
+        "swords",
+        "pentacles",
+        "deck"
+      ],
+      "cta_copy": "Pull a live Past, Present & Future reading right now in The Arcana Spread (/#tarot)."
+    },
+    {
+      "id": "core",
+      "name": "Celestial Readings (Daily/Weekly/Monthly Horoscope)",
+      "url": "/#core",
+      "trigger_terms": [
+        "daily",
+        "horoscope",
+        "today",
+        "weekly",
+        "monthly",
+        "season",
+        "new moon",
+        "full moon",
+        "transit",
+        "retrograde",
+        "forecast"
+      ],
+      "cta_copy": "Check your sign's live daily transit, aura & lunar forecast in Celestial Readings (/#core) and subscribe via /#newsletter."
+    }
+  ],
+  "seed_suggestions": [
+    "new moon in sagittarius",
+    "sagittarius tarot card",
+    "sagittarius compatibility",
+    "sun vs rising sign horoscope",
+    "sagittarius season meaning",
+    "sagittarius sun moon rising"
+  ]
+}

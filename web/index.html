@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SEO Compass — Keyword &amp; Content Angle Intelligence</title>
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+  <!-- Top Header -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">🧭</div>
+        <div>
+          <div class="brand-title">SEO Compass</div>
+          <div class="brand-sub">Zero-Cost Keyword, Trends &amp; Repo-Angle Engine</div>
+        </div>
+      </div>
+
+      <div class="profile-selector-wrap">
+        <label for="profileSelect" class="sr-only">Active Project Profile</label>
+        <select id="profileSelect" class="select-control" title="Switch Project Profile"></select>
+        <button id="editProfileBtn" class="btn btn-ghost btn-sm" title="Configure or Create Project Profile">⚙ Profile</button>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <button id="repoInspectBtn" class="pill-stat" title="View scanned local HTML pillar pages">
+        <span class="dot dot-green" id="repoStatusDot"></span>
+        <span id="repoSummaryText">Scanning repo...</span>
+      </button>
+      <button id="csvImportBtn" class="btn btn-ghost btn-sm" title="Optional: Enrich with CSV exports from Google Keyword Planner, Ahrefs, or Semrush">📥 Import CSV</button>
+    </div>
+  </header>
+
+  <!-- Feature Toggles Strip -->
+  <section class="toggles-bar" aria-label="Module Toggles">
+    <div class="toggles-inner">
+      <span class="toggles-label">Active Modules:</span>
+
+      <label class="toggle-chip" title="Compare top clusters against your anchor keyword onto a unified 0–100 Google Trends scale">
+        <input type="checkbox" id="toggleTrends" checked>
+        <span class="toggle-slider"></span>
+        <span class="toggle-text">📈 Anchor Trends</span>
+      </label>
+
+      <label class="toggle-chip" title="Enable live Top-10 organic SERP inspection, competitor H2 extraction, and Forum Weak-Spot detection">
+        <input type="checkbox" id="toggleSerp" checked>
+        <span class="toggle-slider"></span>
+        <span class="toggle-text">🔍 Live Top-10 SERP Peek</span>
+      </label>
+
+      <label class="toggle-chip" title="Show the Editorial Kanban Board (planned items also feed into the Duplicate Angle Shield)">
+        <input type="checkbox" id="toggleKanban" checked>
+        <span class="toggle-slider"></span>
+        <span class="toggle-text">📋 Kanban Tracker</span>
+      </label>
+
+      <label class="toggle-chip" title="Pure-math Ephemeris Radar: upcoming New Moons, Full Moons &amp; Zodiac Season Ingresses">
+        <input type="checkbox" id="toggleAstro" checked>
+        <span class="toggle-slider"></span>
+        <span class="toggle-text">🌙 Astro Celestial Radar</span>
+      </label>
+
+      <label class="toggle-chip toggle-highlight" title="Pillar-Safe Rule: hide topics already covered by existing HTML pages or Kanban cards so every suggestion is a fresh article">
+        <input type="checkbox" id="toggleHideCovered" checked>
+        <span class="toggle-slider"></span>
+        <span class="toggle-text">🛡️ Hide Covered Duplicates</span>
+      </label>
+    </div>
+  </section>
+
+  <main class="container">
+    <!-- Toggleable Astro Celestial Event Radar -->
+    <section id="astroRadarSection" class="panel radar-panel hidden">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">🌙 Celestial Event Radar <span class="badge badge-amber">Next 75 Days (UTC)</span></h2>
+          <p class="panel-desc">Exact astronomical New Moons, Full Moons &amp; Season Ingresses—click any event to research keywords <strong>before</strong> traffic peaks.</p>
+        </div>
+      </div>
+      <div id="astroRadarGrid" class="radar-grid"></div>
+    </section>
+
+    <!-- Search & Smart Auto-Discovery Box -->
+    <section class="panel search-panel">
+      <div class="search-row">
+        <div class="search-input-wrap">
+          <input
+            type="text"
+            id="seedInput"
+            class="search-input"
+            placeholder="Enter 1–4 seed topics (comma-separated), e.g. new moon in sagittarius, sagittarius tarot card, daily horoscope"
+            autocomplete="off"
+          >
+        </div>
+        <label class="deep-check" title="Query all 26 A–Z alphabet completions per seed (slower, ~2x more long-tail variants)">
+          <input type="checkbox" id="deepModeCheck">
+          <span>Deep A–Z</span>
+        </label>
+        <button id="runSearchBtn" class="btn btn-primary">🧭 Discover Angles</button>
+        <button id="smartDiscoverBtn" class="btn btn-secondary" title="Scan your local repo &amp; upcoming calendar to auto-generate missing topic seeds">✨ Auto-Find Repo Gaps</button>
+      </div>
+
+      <!-- Auto-Discovery Seed Suggestions Drawer -->
+      <div id="smartSeedsBar" class="smart-seeds-bar hidden">
+        <span class="smart-seeds-title">Suggested Unwritten Seeds:</span>
+        <div id="smartSeedsList" class="chips-wrap"></div>
+      </div>
+
+      <!-- Recent Search History -->
+      <div id="historyBar" class="history-bar hidden">
+        <span class="history-label">Recent Runs:</span>
+        <div id="historyChips" class="chips-wrap"></div>
+      </div>
+    </section>
+
+    <!-- Results Filter & Telemetry Strip -->
+    <section id="resultsSection" class="panel hidden">
+      <div class="results-toolbar">
+        <div class="telemetry-stats" id="telemetryStats"></div>
+        <div class="filter-controls">
+          <input type="text" id="tableFilterInput" class="input-sm" placeholder="Filter clusters...">
+          <select id="intentFilterSelect" class="select-sm">
+            <option value="all">All Intents</option>
+            <option value="Question / PAA">Question / PAA</option>
+            <option value="Interactive / Tool Fit">Interactive / Tool Fit</option>
+            <option value="Comparison / Evaluation">Comparison / Evaluation</option>
+            <option value="Informational">Informational</option>
+          </select>
+          <select id="angleFilterSelect" class="select-sm">
+            <option value="all">All Angles</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="clusters-table">
+          <thead>
+            <tr>
+              <th style="width: 82px;">Score</th>
+              <th>Article Cluster &amp; Primary Keyword</th>
+              <th style="width: 195px;">Demand &amp; Trend</th>
+              <th style="width: 165px;">Intent &amp; Angle</th>
+              <th style="width: 220px;">Pillar-Safe Repo Fit</th>
+              <th style="width: 215px; text-align: right;">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="clustersTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Toggleable Kanban Editorial Board -->
+    <section id="kanbanSection" class="panel kanban-panel">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">📋 Editorial Kanban Tracker <span class="badge badge-cyan" id="kanbanCountBadge">0 Articles</span></h2>
+          <p class="panel-desc">Track planned &amp; published spin-offs. Every card here automatically activates the <strong>Duplicate Angle Shield</strong> so you never plan the same article twice.</p>
+        </div>
+      </div>
+      <div class="kanban-grid">
+        <div class="kanban-col" data-status="idea">
+          <div class="kanban-col-header">💡 Idea <span class="col-count" id="count-idea">0</span></div>
+          <div class="kanban-cards" id="col-idea"></div>
+        </div>
+        <div class="kanban-col" data-status="planned">
+          <div class="kanban-col-header">🗓️ Planned <span class="col-count" id="count-planned">0</span></div>
+          <div class="kanban-cards" id="col-planned"></div>
+        </div>
+        <div class="kanban-col" data-status="drafting">
+          <div class="kanban-col-header">✍️ Drafting <span class="col-count" id="count-drafting">0</span></div>
+          <div class="kanban-cards" id="col-drafting"></div>
+        </div>
+        <div class="kanban-col" data-status="published">
+          <div class="kanban-col-header">🚀 Published <span class="col-count" id="count-published">0</span></div>
+          <div class="kanban-cards" id="col-published"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal: SEO Content Brief & Antigravity Prompt -->
+  <div id="briefModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3 id="briefModalTitle">SEO Content Brief</h3>
+        <button class="modal-close" data-close="briefModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="brief-quick-bar">
+          <button id="copyPromptBtn" class="btn btn-primary btn-sm">⚡ Copy Antigravity Build Prompt</button>
+          <button id="copyBriefBtn" class="btn btn-secondary btn-sm">📋 Copy Full Markdown Brief</button>
+          <button id="downloadBriefBtn" class="btn btn-ghost btn-sm">⬇ Download .md</button>
+          <button id="briefAddToKanbanBtn" class="btn btn-ghost btn-sm">📌 Save to Kanban (Planned)</button>
+        </div>
+        <div class="brief-meta-cards" id="briefMetaCards"></div>
+        <label class="field-label">Ready-to-Paste Antigravity Prompt</label>
+        <textarea id="briefPromptBox" class="code-box" rows="4" readonly></textarea>
+        <label class="field-label" style="margin-top: 14px;">Complete Markdown Content Brief</label>
+        <textarea id="briefMarkdownBox" class="code-box" rows="15" readonly></textarea>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Live SERP Top-10 Competitor Peek -->
+  <div id="serpModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3 id="serpModalTitle">Live Top-10 SERP Competitor Peek</h3>
+        <button class="modal-close" data-close="serpModal">&times;</button>
+      </div>
+      <div class="modal-body" id="serpModalBody"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Scanned Repo Pillar Pages -->
+  <div id="repoModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3>🛡️ Protected Local Pillar Pages &amp; Angle Fingerprints</h3>
+        <button class="modal-close" data-close="repoModal">&times;</button>
+      </div>
+      <div class="modal-body" id="repoModalBody"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Profile Editor -->
+  <div id="profileModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>⚙ Project Profile Settings</h3>
+        <button class="modal-close" data-close="profileModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid">
+          <div>
+            <label class="field-label">Project Name</label>
+            <input type="text" id="profName" class="input-control" placeholder="e.g. Astro Insight">
+          </div>
+          <div>
+            <label class="field-label">Profile ID (slug)</label>
+            <input type="text" id="profId" class="input-control" placeholder="e.g. astro-insight">
+          </div>
+          <div>
+            <label class="field-label">Canonical Domain</label>
+            <input type="text" id="profDomain" class="input-control" placeholder="https://astroinsight.space">
+          </div>
+          <div>
+            <label class="field-label">Local HTML Repo Path</label>
+            <input type="text" id="profRepoPath" class="input-control" placeholder="/Users/you/project">
+          </div>
+          <div>
+            <label class="field-label">Language (`hl`)</label>
+            <input type="text" id="profLang" class="input-control" value="en">
+          </div>
+          <div>
+            <label class="field-label">Country (`gl`) &amp; Trends Geo</label>
+            <div style="display:flex; gap:8px;">
+              <input type="text" id="profCountry" class="input-control" placeholder="us" title="Autocomplete country (e.g. us, gb)">
+              <input type="text" id="profTrendsGeo" class="input-control" placeholder="Empty = Worldwide" title="Google Trends Geo (leave blank for Worldwide)">
+            </div>
+          </div>
+          <div>
+            <label class="field-label">Google Trends Anchor Keyword</label>
+            <input type="text" id="profAnchor" class="input-control" placeholder="daily horoscope">
+          </div>
+          <div>
+            <label class="field-label">Articles Base Directory</label>
+            <input type="text" id="profBaseDir" class="input-control" placeholder="articles">
+          </div>
+        </div>
+        <div class="modal-footer-btns">
+          <button id="newProfileBlankBtn" class="btn btn-ghost btn-sm">+ Blank Profile</button>
+          <button id="saveProfileBtn" class="btn btn-primary">Save Profile</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: CSV Metric Import -->
+  <div id="csvModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>📥 Import External Keyword CSV (Optional)</h3>
+        <button class="modal-close" data-close="csvModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="panel-desc" style="margin-bottom: 10px;">
+          Paste or upload any CSV/TSV export from <strong>Google Keyword Planner</strong>, <strong>Ahrefs</strong>, or <strong>Semrush</strong> to enrich matching clusters with exact search volume, KD, and CPC.
+        </p>
+        <input type="file" id="csvFileInput" accept=".csv,.tsv,.txt" style="margin-bottom: 10px;">
+        <textarea id="csvTextInput" class="code-box" rows="8" placeholder="Keyword,Search Volume,Keyword Difficulty,CPC&#10;sagittarius tarot card,5400,18,0.45"></textarea>
+        <div class="modal-footer-btns">
+          <button id="runCsvImportBtn" class="btn btn-primary">Import Metrics</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container"></div>
+
+  <script src="/js/app.js"></script>
+</body>
+</html>
