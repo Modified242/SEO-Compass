@@ -27,7 +27,11 @@ Clone the repository and run a single command—no paid API keys, no credit card
    - 🌙 **Astro Celestial Event Radar** (pure-math Jean Meeus ephemeris calculating exact upcoming New Moons, Full Moons, and Zodiac Season Ingresses 75 days ahead—zero external libraries)
    - 🛡️ **Hide Covered Duplicates** (one-click filter to show only unwritten spin-off opportunities)
 
-5. **1-Click SEO Content Brief & Antigravity Build Prompt**
+5. **Data-Backed In-Search Keyword Recommender & Sub-Topic Modifier Radar**
+   - Highlights the **#1 Best Overall Keyword**, **Best Quick-Win Long-Tail**, and **Top Momentum Pick** right at the top of every search—complete with Chrome Relevance percentiles, Autocomplete slot ranks, Anchor Trends scores, and Repo Synergy proof.
+   - Includes a per-topic **📊 Keyword Data Breakdown** modal ranking every variant by `Selection Score` (`0–100`), assigning on-page roles (`<title>/<h1>`, `<h2>`, `FAQ`, `Semantic`), and supporting 1-click promotion to Primary Keyword, plus a clickable **Sub-Topic Modifier Radar** for instant drill-down searches.
+
+6. **1-Click SEO Content Brief & Antigravity Build Prompt**
    - Generates a complete Markdown Content Brief (`<title>`, `<meta description>`, primary & supporting keywords, PAA FAQ targets, H2 structure, Pillar-Safe internal link blueprint, and a copy-paste prompt for AI coding agents).
    - Optional **CSV Import** modal to merge exports from Google Keyword Planner, Ahrefs, or Semrush whenever available.
 
@@ -38,7 +42,7 @@ Clone the repository and run a single command—no paid API keys, no credit card
 Requires **Python 3.10+** (standard library only):
 
 ```bash
-git clone <YOUR_REPO_URL> SEO-Compass
+git clone https://github.com/Modified242/SEO-Compass.git SEO-Compass
 cd SEO-Compass
 python3 run.py
 ```

@@ -62,18 +62,35 @@ def generate_content_brief(
         f"- **`<h1>`:** `{pk.title()}: What You Need to Know`",
         "- **Schema.org JSON-LD:** `Article` + `FAQPage` (for the FAQ section below)",
         "",
-        "## 2. Keyword Coverage Map",
+        "## 2. Data-Backed Keyword Recommendations",
         f"- **Primary Keyword (use in `<title>`, `<h1>`, first 100 words, and 1 `<h2>`):** `{pk}`",
     ]
 
-    if supporting:
-        md_lines.append("- **Supporting Semantic Variants (weave naturally into body & `<h2>`/`<h3>`):**")
-        for s in supporting:
-            md_lines.append(f"  - `{s}`")
-    if questions:
-        md_lines.append("- **People-Also-Ask / Question Variants (answer concisely in 40–60 words under H2/FAQ for Snippet capture):**")
-        for q in questions:
-            md_lines.append(f"  - `{q}`")
+    if cluster.get("primary_recommendation_proof"):
+        md_lines.append(f"- **Why Selected:** {cluster['primary_recommendation_proof']}")
+
+    rec_kws = cluster.get("recommended_keywords") or []
+    if rec_kws:
+        md_lines.extend(
+            [
+                "",
+                "| Recommended Keyword | Recommended Placement | Selection Score | Chrome Rel | Suggest Slot | Hits |",
+                "| :--- | :--- | :---: | :---: | :---: | :---: |",
+            ]
+        )
+        for rk in rec_kws[:10]:
+            md_lines.append(
+                f"| `{rk['keyword']}` | {rk['role']} | **{rk['selection_score']}** | {rk['chrome_relevance']} | #{rk['best_rank']} | {rk['hit_count']}x |"
+            )
+    else:
+        if supporting:
+            md_lines.append("- **Supporting Semantic Variants (weave naturally into body & `<h2>`/`<h3>`):**")
+            for s in supporting:
+                md_lines.append(f"  - `{s}`")
+        if questions:
+            md_lines.append("- **People-Also-Ask / Question Variants (answer concisely in 40–60 words under H2/FAQ for Snippet capture):**")
+            for q in questions:
+                md_lines.append(f"  - `{q}`")
 
     md_lines.extend(["", "## 3. Recommended Article Structure (`<h2>` Outline)"])
     for idx, heading in enumerate(h2_outline, 1):

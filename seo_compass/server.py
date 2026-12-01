@@ -217,6 +217,7 @@ def create_handler(ctx: CompassAppContext) -> type[BaseHTTPRequestHandler]:
                     db=ctx.db,
                     trends_engine=ctx.trends,
                     run_trends=run_trends,
+                    seeds=seeds[:4],
                 )
 
                 clusters = scored["clusters"]
@@ -233,6 +234,7 @@ def create_handler(ctx: CompassAppContext) -> type[BaseHTTPRequestHandler]:
                         "anchor_keyword": scored["anchor_keyword"],
                         "repo_accessible": repo_scan["accessible"],
                         "repo_page_count": repo_scan["page_count"],
+                        "recommendations": scored["recommendations"],
                         "clusters": clusters,
                     }
                 )

@@ -1,4 +1,5 @@
-"""Intent classification, Automatic Topic Clustering, and 0–100 Opportunity Scorer."""
+"""Intent classification, Automatic Topic Clustering, 0–100 Opportunity Scorer,
+and Data-Backed In-Search Keyword Recommender Engine."""
 
 from __future__ import annotations
 
@@ -6,7 +7,7 @@ import re
 from typing import Any
 
 from .db import CompassDB
-from .repo_scanner import compute_angle_fingerprint, evaluate_repo_fit
+from .repo_scanner import STOPWORDS, compute_angle_fingerprint, evaluate_repo_fit
 from .trends import AnchorTrendsEngine
 
 QUESTION_STARTERS = (
@@ -74,6 +75,124 @@ def compute_attainability_score(keyword: str, intent_label: str) -> tuple[float,
     return min(100.0, round(score, 1)), reasons
 
 
+def _score_member_keyword_candidate(member: dict[str, Any], has_imported_vol: bool = False) -> float:
+    """Compute a 0–100 data-backed keyword selection score for ranking variants inside a cluster."""
+    kw = member["keyword"]
+    wc = len(kw.split())
+    suggest = float(member.get("suggest_score") or 50.0)
+    best_rank = int(member.get("best_rank") or 5)
+    hits = int(member.get("hit_count") or 1)
+    is_question = member.get("intent_info", {}).get("intent") == "Question / PAA"
+
+    # Optimal primary keyword length is 3–6 words (specific enough to rank, concise enough for <title>/URL)
+    if 3 <= wc <= 6:
+        length_fit = 100.0
+    elif wc == 7:
+        length_fit = 92.0
+    elif wc >= 8:
+        length_fit = 76.0
+    elif wc == 2:
+        length_fit = 58.0
+    else:
+        length_fit = 30.0
+
+    rank_score = max(20.0, 100.0 - (best_rank - 1) * 9.0)
+    hit_bonus = min(12.0, (hits - 1) * 4.5)
+    # Clean topic noun-phrases make slightly stronger <title>/slug primaries than 'what/why' questions (which shine as FAQ H2s)
+    phrasing_adj = -3.5 if is_question else 2.5
+    csv_bonus = 4.0 if has_imported_vol else 0.0
+
+    total = suggest * 0.54 + length_fit * 0.24 + rank_score * 0.22 + hit_bonus + phrasing_adj + csv_bonus
+    return round(min(100.0, max(0.0, total)), 1)
+
+
+def _build_member_recommendations(
+    sorted_members: list[dict[str, Any]],
+    imported_map: dict[str, dict[str, str]],
+) -> tuple[list[dict[str, Any]], str]:
+    """Build ranked, data-evidenced keyword recommendations inside a single topic cluster."""
+    recs: list[dict[str, Any]] = []
+    h2_slots_used = 0
+
+    for idx, m in enumerate(sorted_members[:14]):
+        kw = m["keyword"]
+        wc = len(kw.split())
+        rel = int(m.get("chrome_relevance") or 600)
+        sug = round(float(m.get("suggest_score") or 50.0), 1)
+        best_rank = int(m.get("best_rank") or 5)
+        hits = int(m.get("hit_count") or 1)
+        intent_lbl = m["intent_info"]["intent"]
+        sel_score = m["selection_score"]
+        imp = imported_map.get(kw, {})
+
+        if idx == 0:
+            role = "Primary Target (<title> & <h1>)"
+            role_code = "primary"
+        elif intent_lbl == "Question / PAA":
+            role = "FAQ / Featured Snippet (<h2>)"
+            role_code = "faq"
+        elif h2_slots_used < 3 and wc >= 3:
+            role = "Recommended Subheading (<h2>)"
+            role_code = "h2"
+            h2_slots_used += 1
+        else:
+            role = "Semantic Body / Anchor Keyword"
+            role_code = "semantic"
+
+        proof_parts = [
+            f"Chrome Rel {rel}",
+            f"Suggest Slot #{best_rank}",
+        ]
+        if hits > 1:
+            proof_parts.append(f"{hits}x cross-prompt hits")
+        if 4 <= wc <= 7:
+            proof_parts.append(f"{wc}-word sweet spot")
+        else:
+            proof_parts.append(f"{wc} words")
+        if imp.get("volume"):
+            proof_parts.append(f"CSV Vol {imp['volume']}")
+
+        recs.append(
+            {
+                "keyword": kw,
+                "role": role,
+                "role_code": role_code,
+                "selection_score": sel_score,
+                "chrome_relevance": rel,
+                "suggest_score": sug,
+                "best_rank": best_rank,
+                "hit_count": hits,
+                "word_count": wc,
+                "intent": intent_lbl,
+                "imported_volume": imp.get("volume", ""),
+                "imported_kd": imp.get("kd", ""),
+                "evidence_summary": " · ".join(proof_parts),
+            }
+        )
+
+    # Explain with concrete numbers why #1 was selected as Primary Keyword
+    top = recs[0]
+    if len(recs) > 1:
+        runner_up = recs[1]
+        rel_diff = top["chrome_relevance"] - runner_up["chrome_relevance"]
+        diff_note = (
+            f"+{rel_diff} higher Chrome Relevance than runner-up"
+            if rel_diff > 0
+            else f"better {top['word_count']}-word phrasing balance than '{runner_up['keyword']}'"
+        )
+        why_primary = (
+            f"Selected #1 out of {len(sorted_members)} variants ({top['selection_score']}/100 Selection Score): "
+            f"Autocomplete Slot #{top['best_rank']}, Chrome Rel {top['chrome_relevance']} ({diff_note})."
+        )
+    else:
+        why_primary = (
+            f"Direct match ({top['selection_score']}/100 Selection Score): "
+            f"Autocomplete Slot #{top['best_rank']}, Chrome Rel {top['chrome_relevance']}, {top['word_count']}-word phrasing."
+        )
+
+    return recs, why_primary
+
+
 def cluster_and_score_keywords(
     raw_keywords: list[dict[str, Any]],
     profile: dict[str, Any],
@@ -82,31 +201,45 @@ def cluster_and_score_keywords(
     db: CompassDB,
     trends_engine: AnchorTrendsEngine | None = None,
     run_trends: bool = True,
+    seeds: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Group raw suggestions into 1-Article-per-Cluster units, enrich with Trends, and compute Opportunity Score."""
+    """Group raw suggestions into 1-Article-per-Cluster units, enrich with Trends,
+    compute Opportunity Score, and generate Data-Backed In-Search Keyword Recommendations."""
     buckets: dict[str, list[dict[str, Any]]] = {}
+
+    all_raw_kw_strings = [r["keyword"] for r in raw_keywords]
+    imported_map = db.get_imported_metrics_map(all_raw_kw_strings)
+
+    # Compute overall relevance distribution across all harvested queries for percentile proof
+    all_relevances = sorted((int(r.get("chrome_relevance") or 600) for r in raw_keywords))
+    total_raw = max(1, len(all_relevances))
+
+    def _relevance_top_pct(rel_val: int) -> int:
+        # Returns e.g. 5 meaning "Top 5% of harvested queries"
+        higher = sum(1 for v in all_relevances if v > rel_val)
+        pct = max(1, int(round(((higher + 1) / total_raw) * 100)))
+        return min(99, pct)
 
     for row in raw_keywords:
         kw = row["keyword"]
         fp_info = compute_angle_fingerprint(kw)
         intent_info = classify_intent(kw)
-
-        # Group by [Entities + Angle + Timeframe] so compatible questions & variants merge into ONE comprehensive article
-        cluster_key = fp_info["fingerprint"]
         enriched = {
             **row,
             "fingerprint_info": fp_info,
             "intent_info": intent_info,
         }
-        buckets.setdefault(cluster_key, []).append(enriched)
+        enriched["selection_score"] = _score_member_keyword_candidate(
+            enriched, has_imported_vol=bool(imported_map.get(kw, {}).get("volume"))
+        )
+        buckets.setdefault(fp_info["fingerprint"], []).append(enriched)
 
     # Pick the strongest Primary Keyword per cluster bucket
     preliminary_clusters: list[dict[str, Any]] = []
     for cluster_key, members in buckets.items():
-        # Prefer 3-7 word natural queries with high suggest_score as the Primary Keyword
         members.sort(
             key=lambda m: (
-                1 if 3 <= len(m["keyword"].split()) <= 7 else 0,
+                m["selection_score"],
                 m.get("suggest_score", 0.0),
                 m.get("chrome_relevance", 0),
             ),
@@ -121,6 +254,8 @@ def cluster_and_score_keywords(
         ]
         supporting = [s for s in supporting_all if s not in questions][:8]
 
+        member_recs, why_primary = _build_member_recommendations(members, imported_map)
+
         repo_fit = evaluate_repo_fit(primary["keyword"], repo_scan, kanban_items, profile)
         intent_label = primary["intent_info"]["intent"]
         attain_score, attain_reasons = compute_attainability_score(primary["keyword"], intent_label)
@@ -132,6 +267,11 @@ def cluster_and_score_keywords(
                 "primary_keyword": primary["keyword"],
                 "supporting_keywords": supporting,
                 "question_keywords": questions[:6],
+                "recommended_keywords": member_recs,
+                "primary_recommendation_proof": why_primary,
+                "relevance_top_pct": _relevance_top_pct(int(primary.get("chrome_relevance") or 600)),
+                "best_rank": int(primary.get("best_rank") or 1),
+                "hit_count": int(primary.get("hit_count") or 1),
                 "member_count": len(members),
                 "suggest_score": primary.get("suggest_score", 50.0),
                 "chrome_relevance": primary.get("chrome_relevance", 600),
@@ -168,10 +308,6 @@ def cluster_and_score_keywords(
 
     trends_metrics = trends_meta.get("metrics") or {}
 
-    # Check if user imported any CSV metrics (Google Keyword Planner / Semrush / Ahrefs)
-    all_primaries = [c["primary_keyword"] for c in preliminary_clusters]
-    imported_map = db.get_imported_metrics_map(all_primaries)
-
     final_clusters: list[dict[str, Any]] = []
     for c in preliminary_clusters:
         pk = c["primary_keyword"]
@@ -179,19 +315,22 @@ def cluster_and_score_keywords(
         imp = imported_map.get(pk, {})
 
         if t_info:
-            # Blend Chrome suggest score (55%) + Anchor Trends score (45%) + Momentum breakout bonus
             demand_score = c["suggest_score"] * 0.55 + t_info["trends_score"] * 0.45
             if t_info["momentum_ratio"] >= 1.35:
                 demand_score = min(100.0, demand_score + 10.0)
             elif t_info["momentum_ratio"] >= 1.15:
                 demand_score = min(100.0, demand_score + 5.0)
             trends_score = t_info["trends_score"]
+            anchor_ratio = t_info.get("anchor_ratio", 0.0)
+            momentum_ratio = t_info.get("momentum_ratio", 1.0)
             trend_badge = t_info["trend_badge"]
             trend_direction = t_info["trend_direction"]
             sparkline = t_info["sparkline"]
         else:
             demand_score = c["suggest_score"]
             trends_score = None
+            anchor_ratio = None
+            momentum_ratio = 1.0
             trend_badge = "Autocomplete Signal"
             trend_direction = "neutral"
             sparkline = []
@@ -200,10 +339,8 @@ def cluster_and_score_keywords(
         fit_score = c["repo_fit"]["fit_score"]
         attain_score = c["attainability_score"]
 
-        # Weighted Opportunity Score (40% Demand, 30% Attainability, 30% Pillar-Safe Repo Fit)
         opp_score = round(demand_score * 0.40 + attain_score * 0.30 + fit_score * 0.30, 1)
         if c["repo_fit"]["status"] == "already_covered":
-            # Hard cap so already-covered pillar duplicates never float to the top
             opp_score = min(opp_score, 28.0)
         elif c["repo_fit"]["status"] == "in_kanban":
             opp_score = min(opp_score, 35.0)
@@ -217,12 +354,19 @@ def cluster_and_score_keywords(
                 "primary_keyword": pk,
                 "supporting_keywords": c["supporting_keywords"],
                 "question_keywords": c["question_keywords"],
+                "recommended_keywords": c["recommended_keywords"],
+                "primary_recommendation_proof": c["primary_recommendation_proof"],
+                "relevance_top_pct": c["relevance_top_pct"],
+                "best_rank": c["best_rank"],
+                "hit_count": c["hit_count"],
                 "member_count": c["member_count"],
                 "opportunity_score": opp_score,
                 "demand_score": demand_score,
                 "suggest_score": c["suggest_score"],
                 "chrome_relevance": c["chrome_relevance"],
                 "trends_score": trends_score,
+                "anchor_ratio": anchor_ratio,
+                "momentum_ratio": momentum_ratio,
                 "trend_badge": trend_badge,
                 "trend_direction": trend_direction,
                 "sparkline": sparkline,
@@ -247,10 +391,192 @@ def cluster_and_score_keywords(
         )
 
     final_clusters.sort(key=lambda x: x["opportunity_score"], reverse=True)
+
+    recommendations = build_search_recommendations(
+        clusters=final_clusters,
+        raw_keywords=raw_keywords,
+        seeds=seeds or [],
+        anchor_keyword=trends_meta.get("anchor", profile.get("anchor_keyword", "")),
+    )
+
     return {
         "trends_status": trends_meta.get("status", "disabled"),
         "anchor_keyword": trends_meta.get("anchor", profile.get("anchor_keyword", "")),
         "clusters": final_clusters,
+        "recommendations": recommendations,
+    }
+
+
+def build_search_recommendations(
+    clusters: list[dict[str, Any]],
+    raw_keywords: list[dict[str, Any]],
+    seeds: list[str],
+    anchor_keyword: str,
+) -> dict[str, Any]:
+    """Generate data-evidenced Top Keyword Picks + In-Search Sub-Topic Modifier Radar."""
+    eligible = [c for c in clusters if c["repo_status"] not in {"already_covered", "in_kanban"}]
+    if not eligible:
+        eligible = list(clusters)
+
+    total_harvested = len(raw_keywords)
+    top_picks: list[dict[str, Any]] = []
+    used_primaries: set[str] = set()
+
+    def _format_pick(c: dict[str, Any], badge_title: str, archetype: str, headline_reason: str) -> dict[str, Any]:
+        wc = len(c["primary_keyword"].split())
+        evidence_points = [
+            f"Demand Rank: Top {c['relevance_top_pct']}% of {total_harvested} queries (Chrome Rel {c['chrome_relevance']}, Suggest Slot #{c['best_rank']})",
+        ]
+        if c.get("trends_score") is not None:
+            evidence_points.append(
+                f"Google Trends: {c['trends_score']}/100 vs '{anchor_keyword}' ({c['trend_badge']})"
+            )
+        else:
+            evidence_points.append(
+                f"Cross-Prompt Signal: Surfaced across {c['hit_count']} expansion prompt(s), {c['member_count']} cluster variants"
+            )
+        evidence_points.append(
+            f"Specificity: {wc}-word {c['intent']} ({c['attainability_score']}/100 attainability)"
+        )
+        if c["pillar_links"] or c["matched_widgets"]:
+            p_cnt = len(c["pillar_links"])
+            w_list = ", ".join(w["url"] for w in c["matched_widgets"]) or "none"
+            evidence_points.append(
+                f"Repo Synergy: {c['repo_badge']} · {p_cnt} upward pillar link(s) · CTA: {w_list}"
+            )
+        else:
+            evidence_points.append(f"Repo Status: {c['repo_badge']} (0% overlap with protected pages)")
+
+        # Top 3 sub-keywords recommended inside this article
+        sub_recs = [
+            {"keyword": r["keyword"], "role": r["role"], "chrome_relevance": r["chrome_relevance"]}
+            for r in (c.get("recommended_keywords") or [])[1:4]
+        ]
+
+        return {
+            "archetype": archetype,
+            "badge_title": badge_title,
+            "primary_keyword": c["primary_keyword"],
+            "opportunity_score": c["opportunity_score"],
+            "suggested_slug": c["suggested_slug"],
+            "angle": c["angle"],
+            "intent": c["intent"],
+            "headline_reason": headline_reason,
+            "evidence_points": evidence_points,
+            "sub_keywords": sub_recs,
+        }
+
+    # 1. #1 Best Overall Keyword Pick
+    if eligible:
+        best = eligible[0]
+        used_primaries.add(best["primary_keyword"])
+        top_picks.append(
+            _format_pick(
+                best,
+                "🥇 #1 Best Overall Keyword",
+                "best_overall",
+                f"Highest combined Opportunity Score ({best['opportunity_score']}/100) balancing demand, ranking ease, and repo fit.",
+            )
+        )
+
+    # 2. Fastest Quick-Win / Long-Tail Snippet Pick
+    remaining = [c for c in eligible if c["primary_keyword"] not in used_primaries]
+    if remaining:
+        quick = max(
+            remaining,
+            key=lambda c: (
+                c["attainability_score"] * 0.62
+                + c["demand_score"] * 0.38
+                + (8.0 if c["intent"] == "Question / PAA" else 0.0)
+            ),
+        )
+        used_primaries.add(quick["primary_keyword"])
+        top_picks.append(
+            _format_pick(
+                quick,
+                "⚡ Best Quick-Win Long-Tail",
+                "quick_win",
+                f"Strongest fast-ranking specificity ({quick['attainability_score']}/100 attainability) for newer domains & Featured Snippets.",
+            )
+        )
+
+    # 3. Highest Demand / Momentum Pick
+    remaining2 = [c for c in eligible if c["primary_keyword"] not in used_primaries]
+    if remaining2:
+        hot = max(
+            remaining2,
+            key=lambda c: (
+                c["demand_score"]
+                + (15.0 if c.get("momentum_ratio", 1.0) >= 1.2 else 0.0)
+                + c["hit_count"] * 2.5
+            ),
+        )
+        used_primaries.add(hot["primary_keyword"])
+        top_picks.append(
+            _format_pick(
+                hot,
+                "🔥 Top Demand / Momentum Pick",
+                "high_demand",
+                f"Peak search interest signal ({hot['demand_score']}/100 demand, {hot['trend_badge']}) among unwritten angles.",
+            )
+        )
+
+    # 4. In-Search Sub-Topic Modifier Radar (aggregates non-seed modifier tokens across all raw suggestions)
+    seed_tokens: set[str] = set()
+    primary_seed = seeds[0].strip().lower() if seeds else ""
+    for s in seeds:
+        seed_tokens.update(re.sub(r"[^a-z0-9\s]+", " ", s.lower()).split())
+
+    mod_stats: dict[str, dict[str, Any]] = {}
+    for row in raw_keywords:
+        kw = row["keyword"]
+        rel = int(row.get("chrome_relevance") or 600)
+        tokens = [
+            t for t in re.sub(r"[^a-z0-9\s]+", " ", kw.lower()).split()
+            if len(t) >= 3 and t not in STOPWORDS and t not in seed_tokens
+        ]
+        for tok in set(tokens):
+            entry = mod_stats.get(tok)
+            if not entry:
+                mod_stats[tok] = {
+                    "modifier": tok,
+                    "query_count": 1,
+                    "rel_sum": rel,
+                    "max_relevance": rel,
+                    "best_example": kw,
+                }
+            else:
+                entry["query_count"] += 1
+                entry["rel_sum"] += rel
+                if rel > entry["max_relevance"]:
+                    entry["max_relevance"] = rel
+                    entry["best_example"] = kw
+
+    modifier_radar: list[dict[str, Any]] = []
+    for tok, st in mod_stats.items():
+        if st["query_count"] < 2:
+            continue
+        avg_rel = int(round(st["rel_sum"] / st["query_count"]))
+        drill_seed = f"{primary_seed} {tok}".strip() if primary_seed else st["best_example"]
+        modifier_radar.append(
+            {
+                "modifier": tok,
+                "query_count": st["query_count"],
+                "avg_relevance": avg_rel,
+                "max_relevance": st["max_relevance"],
+                "best_example": st["best_example"],
+                "drilldown_seed": drill_seed,
+                "power_score": round(st["query_count"] * (avg_rel / 100.0), 1),
+            }
+        )
+
+    modifier_radar.sort(key=lambda m: (m["power_score"], m["avg_relevance"]), reverse=True)
+
+    return {
+        "total_evaluated_queries": total_harvested,
+        "eligible_cluster_count": len(eligible),
+        "top_picks": top_picks,
+        "modifier_radar": modifier_radar[:10],
     }
 
 

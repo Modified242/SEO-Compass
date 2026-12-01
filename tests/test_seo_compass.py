@@ -198,6 +198,48 @@ class TestSEOCompass(unittest.TestCase):
             self.assertEqual(code, 200)
             self.assertIn("SEO Compass", body)
 
+    def test_data_backed_in_search_keyword_recommender(self) -> None:
+        """Verify per-cluster keyword recommendations, selection proofs, top picks, and modifier radar."""
+        with tempfile.TemporaryDirectory() as tmp:
+            db = CompassDB(Path(tmp) / "rec.db")
+            raw_kws = [
+                {"keyword": "sagittarius tarot card meaning", "suggest_score": 89.0, "chrome_relevance": 1120, "best_rank": 1, "hit_count": 3},
+                {"keyword": "what tarot card represents sagittarius", "suggest_score": 81.0, "chrome_relevance": 920, "best_rank": 2, "hit_count": 2},
+                {"keyword": "temperance tarot card sagittarius", "suggest_score": 78.0, "chrome_relevance": 880, "best_rank": 3, "hit_count": 1},
+                {"keyword": "sagittarius compatibility chart", "suggest_score": 86.0, "chrome_relevance": 1040, "best_rank": 1, "hit_count": 2},
+                {"keyword": "sagittarius compatibility best matches", "suggest_score": 79.0, "chrome_relevance": 900, "best_rank": 3, "hit_count": 1},
+                {"keyword": "new moon in sagittarius december 2026", "suggest_score": 92.0, "chrome_relevance": 1200, "best_rank": 1, "hit_count": 4},
+            ]
+            empty_scan = {"accessible": False, "pages": [], "fingerprints": {}}
+            scored = cluster_and_score_keywords(
+                raw_keywords=raw_kws,
+                profile=DEFAULT_ASTRO_PROFILE,
+                repo_scan=empty_scan,
+                kanban_items=[],
+                db=db,
+                run_trends=False,
+                seeds=["sagittarius"],
+            )
+
+            recs = scored["recommendations"]
+            self.assertEqual(recs["total_evaluated_queries"], 6)
+            self.assertEqual(len(recs["top_picks"]), 3)
+            self.assertTrue(all(len(p["evidence_points"]) >= 3 for p in recs["top_picks"]))
+
+            # Modifier radar should detect 'tarot' and 'compatibility' as recurring high-signal modifiers
+            mod_names = [m["modifier"] for m in recs["modifier_radar"]]
+            self.assertIn("tarot", mod_names)
+            self.assertIn("compatibility", mod_names)
+
+            # Verify per-cluster recommended_keywords & brief table integration
+            tarot_cluster = next(c for c in scored["clusters"] if c["angle"] == "tarot")
+            self.assertEqual(len(tarot_cluster["recommended_keywords"]), 3)
+            self.assertEqual(tarot_cluster["recommended_keywords"][0]["role_code"], "primary")
+            self.assertIn("Selected #1 out of 3 variants", tarot_cluster["primary_recommendation_proof"])
+
+            brief = generate_content_brief(tarot_cluster, DEFAULT_ASTRO_PROFILE)
+            self.assertIn("| Recommended Keyword | Recommended Placement |", brief["brief_markdown"])
+
 
 if __name__ == "__main__":
     unittest.main()

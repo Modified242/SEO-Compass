@@ -116,6 +116,21 @@
       </div>
     </section>
 
+    <!-- Data-Backed In-Search Keyword Recommender Panel -->
+    <section id="recommendationsSection" class="panel recommender-panel hidden">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">🎯 Data-Backed Keyword Recommendations <span class="badge badge-green" id="recEvaluatedBadge">0 Queries Analyzed</span></h2>
+          <p class="panel-desc">Automatically selected winning keywords for your searched topic—backed by Chrome Suggest relevance percentiles, dropdown slot rank, Anchor Trends, and Repo Synergy.</p>
+        </div>
+      </div>
+      <div id="topPicksGrid" class="rec-cards-grid"></div>
+      <div id="modifierRadarBar" class="modifier-radar-bar hidden">
+        <div class="modifier-radar-title">🔬 High-Signal Sub-Topic Modifiers Found Inside This Search <span style="font-weight:400; color:#94a3b8;">(click any modifier to drill deeper):</span></div>
+        <div id="modifierRadarChips" class="chips-wrap"></div>
+      </div>
+    </section>
+
     <!-- Results Filter & Telemetry Strip -->
     <section id="resultsSection" class="panel hidden">
       <div class="results-toolbar">
@@ -296,6 +311,17 @@
           <button id="runCsvImportBtn" class="btn btn-primary">Import Metrics</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Modal: Cluster Keyword Data Recommender -->
+  <div id="kwRecommenderModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3 id="kwRecModalTitle">📊 Recommended Keywords &amp; Data Proof</h3>
+        <button class="modal-close" data-close="kwRecommenderModal">&times;</button>
+      </div>
+      <div class="modal-body" id="kwRecModalBody"></div>
     </div>
   </div>
 

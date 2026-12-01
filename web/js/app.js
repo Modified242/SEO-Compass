@@ -5,6 +5,7 @@ const state = {
   activeProfile: null,
   repoScan: null,
   clusters: [],
+  recommendations: null,
   lastTelemetry: null,
   kanbanItems: [],
   serpCache: {},
@@ -99,7 +100,6 @@ async function activateProfile(profile) {
 
   applyVisibilityFromToggles();
 
-  // Pre-populate seed input placeholder with profile suggestions
   if (Array.isArray(profile.seed_suggestions) && profile.seed_suggestions.length) {
     document.getElementById("seedInput").placeholder =
       "Enter 1–4 seeds, e.g. " + profile.seed_suggestions.slice(0, 3).join(", ");
@@ -113,6 +113,7 @@ async function activateProfile(profile) {
   ]);
 
   if (state.clusters.length > 0) {
+    renderRecommendationsPanel();
     renderClustersTable();
   }
 }
@@ -214,6 +215,7 @@ async function refreshHistory() {
       const rec = await apiFetch(`/api/history/${btn.getAttribute("data-id")}`);
       document.getElementById("seedInput").value = rec.seed_query || "";
       state.clusters = rec.clusters || [];
+      state.recommendations = buildFallbackRecommendationsFromClusters(state.clusters);
       state.lastTelemetry = {
         raw_keyword_count: state.clusters.reduce((a, c) => a + (c.member_count || 1), 0),
         cluster_count: state.clusters.length,
@@ -222,6 +224,7 @@ async function refreshHistory() {
         anchor_keyword: state.activeProfile.anchor_keyword,
       };
       populateAngleFilterOptions();
+      renderRecommendationsPanel();
       document.getElementById("resultsSection").classList.remove("hidden");
       renderClustersTable();
       showToast(`Loaded saved run: ${rec.seed_query}`);
@@ -256,12 +259,14 @@ async function runKeywordResearch() {
     });
 
     state.clusters = res.clusters || [];
+    state.recommendations = res.recommendations || buildFallbackRecommendationsFromClusters(state.clusters);
     state.lastTelemetry = res;
     populateAngleFilterOptions();
+    renderRecommendationsPanel();
     document.getElementById("resultsSection").classList.remove("hidden");
     renderClustersTable();
     await refreshHistory();
-    showToast(`Found ${res.cluster_count} distinct article clusters from ${res.raw_keyword_count} queries.`);
+    showToast(`Recommended top keywords from ${res.raw_keyword_count} evaluated queries!`);
   } catch (err) {
     showToast(`Error: ${err.message}`);
   } finally {
@@ -304,6 +309,290 @@ async function runSmartAutoDiscovery() {
   }
 }
 
+// ---------------- Data-Backed Keyword Recommender Panel ----------------
+
+function buildFallbackRecommendationsFromClusters(clusters) {
+  const eligible = clusters.filter((c) => c.repo_status !== "already_covered" && c.repo_status !== "in_kanban");
+  const pool = eligible.length ? eligible : clusters;
+  const picks = pool.slice(0, 3).map((c, idx) => ({
+    archetype: idx === 0 ? "best_overall" : idx === 1 ? "quick_win" : "high_demand",
+    badge_title: idx === 0 ? "🥇 #1 Best Overall Keyword" : idx === 1 ? "⚡ Runner-Up Angle" : "🔥 High Demand Angle",
+    primary_keyword: c.primary_keyword,
+    opportunity_score: c.opportunity_score,
+    suggested_slug: c.suggested_slug,
+    angle: c.angle,
+    intent: c.intent,
+    headline_reason: `Opportunity Score ${c.opportunity_score}/100 (${c.repo_badge}).`,
+    evidence_points: [
+      `Chrome Relevance: ${c.chrome_relevance} · ${c.member_count} variants`,
+      `Specificity: ${c.attainability_score}/100 attainability (${c.intent})`,
+      `Repo Fit: ${c.repo_badge}`,
+    ],
+    sub_keywords: (c.supporting_keywords || []).slice(0, 3).map((s) => ({ keyword: s, role: "Subheading", chrome_relevance: "" })),
+  }));
+  return {
+    total_evaluated_queries: clusters.reduce((a, c) => a + (c.member_count || 1), 0),
+    top_picks: picks,
+    modifier_radar: [],
+  };
+}
+
+function renderRecommendationsPanel() {
+  const sec = document.getElementById("recommendationsSection");
+  const rec = state.recommendations;
+  if (!rec || !Array.isArray(rec.top_picks) || !rec.top_picks.length) {
+    sec.classList.add("hidden");
+    return;
+  }
+
+  sec.classList.remove("hidden");
+  document.getElementById("recEvaluatedBadge").textContent = `${rec.total_evaluated_queries || 0} Queries Analyzed`;
+
+  const grid = document.getElementById("topPicksGrid");
+  grid.innerHTML = rec.top_picks
+    .map((pick, idx) => {
+      const cardCls = idx === 0 ? "rec-card rec-card-best" : "rec-card";
+      const badgeCls = idx === 0 ? "badge-amber" : idx === 1 ? "badge-cyan" : "badge-green";
+      const evidenceHtml = (pick.evidence_points || [])
+        .map((pt) => `<li>${escapeHtml(pt)}</li>`)
+        .join("");
+
+      const subKwsHtml =
+        pick.sub_keywords && pick.sub_keywords.length
+          ? `<div class="rec-sub-box">
+              <strong>Recommended H2 / FAQ Sub-Keywords:</strong>
+              <div class="variants-wrap" style="margin-top:4px;">
+                ${pick.sub_keywords
+                  .map(
+                    (sk) =>
+                      `<span class="variant-tag">${escapeHtml(sk.keyword)}${sk.chrome_relevance ? ` <strong style="color:#67e8f9;">· ${sk.chrome_relevance}</strong>` : ""}</span>`
+                  )
+                  .join("")}
+              </div>
+            </div>`
+          : "";
+
+      return `<div class="${cardCls}">
+        <div>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <span class="badge ${badgeCls}">${escapeHtml(pick.badge_title)}</span>
+            <span class="badge badge-green">Score ${Math.round(pick.opportunity_score)}/100</span>
+          </div>
+          <div class="rec-kw-headline">"${escapeHtml(pick.primary_keyword)}"</div>
+          <div class="rec-reason-text">${escapeHtml(pick.headline_reason)}</div>
+        </div>
+
+        <ul class="rec-evidence-list">${evidenceHtml}</ul>
+        ${subKwsHtml}
+
+        <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:2px;">
+          <button class="btn btn-primary btn-xs rec-open-brief" data-kw="${escapeHtml(pick.primary_keyword)}">📝 Build Brief</button>
+          <button class="btn btn-secondary btn-xs rec-open-kws" data-kw="${escapeHtml(pick.primary_keyword)}">📊 Keyword Data</button>
+          <button class="btn btn-ghost btn-xs rec-copy-kw" data-kw="${escapeHtml(pick.primary_keyword)}">📋 Copy Keyword</button>
+        </div>
+      </div>`;
+    })
+    .join("");
+
+  grid.querySelectorAll(".rec-open-brief").forEach((b) => {
+    b.addEventListener("click", () => openBriefForKeyword(b.getAttribute("data-kw")));
+  });
+  grid.querySelectorAll(".rec-open-kws").forEach((b) => {
+    b.addEventListener("click", () => openKeywordRecommenderModal(b.getAttribute("data-kw")));
+  });
+  grid.querySelectorAll(".rec-copy-kw").forEach((b) => {
+    b.addEventListener("click", () => {
+      const kw = b.getAttribute("data-kw");
+      navigator.clipboard.writeText(kw);
+      showToast(`Copied keyword: "${kw}"`);
+    });
+  });
+
+  // Render In-Search Sub-Topic Modifier Radar
+  const modBar = document.getElementById("modifierRadarBar");
+  const modWrap = document.getElementById("modifierRadarChips");
+  const mods = rec.modifier_radar || [];
+  if (!mods.length) {
+    modBar.classList.add("hidden");
+  } else {
+    modBar.classList.remove("hidden");
+    modWrap.innerHTML = mods
+      .map(
+        (m) =>
+          `<button class="modifier-chip" data-seed="${escapeHtml(m.drilldown_seed)}" title="Best example: '${escapeHtml(m.best_example)}' (max rel ${m.max_relevance})">
+            <strong>+${escapeHtml(m.modifier)}</strong>
+            <span style="opacity:0.75; font-size:11px;">(${m.query_count} hits · avg rel ${m.avg_relevance})</span>
+          </button>`
+      )
+      .join("");
+
+    modWrap.querySelectorAll(".modifier-chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        document.getElementById("seedInput").value = chip.getAttribute("data-seed");
+        runKeywordResearch();
+      });
+    });
+  }
+}
+
+// ---------------- Per-Cluster Keyword Recommender Modal ----------------
+
+function openKeywordRecommenderModal(primaryKw) {
+  const cluster = state.clusters.find((c) => c.primary_keyword === primaryKw);
+  if (!cluster) return;
+
+  const modal = document.getElementById("kwRecommenderModal");
+  const body = document.getElementById("kwRecModalBody");
+  document.getElementById("kwRecModalTitle").textContent = `📊 Data-Backed Keyword Recommendations: "${cluster.primary_keyword}"`;
+
+  const recs = cluster.recommended_keywords && cluster.recommended_keywords.length
+    ? cluster.recommended_keywords
+    : [
+        {
+          keyword: cluster.primary_keyword,
+          role: "Primary Target (<title> & <h1>)",
+          role_code: "primary",
+          selection_score: cluster.suggest_score || 75,
+          chrome_relevance: cluster.chrome_relevance || 600,
+          best_rank: cluster.best_rank || 1,
+          hit_count: cluster.hit_count || 1,
+          word_count: cluster.primary_keyword.split(" ").length,
+          imported_volume: cluster.imported_volume || "",
+          evidence_summary: `Chrome Rel ${cluster.chrome_relevance}`,
+        },
+      ];
+
+  const rowsHtml = recs
+    .map((rk, i) => {
+      const roleBadge =
+        rk.role_code === "primary"
+          ? `<span class="badge badge-amber">🎯 ${escapeHtml(rk.role)}</span>`
+          : rk.role_code === "faq"
+          ? `<span class="badge badge-purple">❓ ${escapeHtml(rk.role)}</span>`
+          : rk.role_code === "h2"
+          ? `<span class="badge badge-cyan">📑 ${escapeHtml(rk.role)}</span>`
+          : `<span class="badge badge-muted">${escapeHtml(rk.role)}</span>`;
+
+      const promoteBtn =
+        i > 0
+          ? `<button class="btn btn-ghost btn-xs kw-promote-btn" data-cluster="${escapeHtml(cluster.primary_keyword)}" data-newkw="${escapeHtml(rk.keyword)}" title="Promote this phrasing to Primary Keyword for your article & brief">⭐ Set Primary</button>`
+          : `<span class="badge badge-green">Active Primary</span>`;
+
+      return `<tr>
+        <td>
+          <div style="font-weight:700; color:#fff;">${escapeHtml(rk.keyword)}</div>
+          <div style="font-size:11px; color:#94a3b8; margin-top:2px;">${escapeHtml(rk.evidence_summary || "")}</div>
+        </td>
+        <td>${roleBadge}</td>
+        <td>
+          <div class="mini-bar-track"><div class="mini-bar-fill" style="width:${Math.min(100, Math.round(rk.selection_score))}%;"></div></div>
+          <strong>${rk.selection_score}</strong>
+        </td>
+        <td><strong>${rk.chrome_relevance}</strong></td>
+        <td>#${rk.best_rank}</td>
+        <td>${rk.hit_count}x</td>
+        <td style="text-align:right;">
+          <div style="display:flex; gap:5px; justify-content:flex-end; align-items:center;">
+            <button class="btn btn-ghost btn-xs kw-copy-btn" data-kw="${escapeHtml(rk.keyword)}">📋</button>
+            ${promoteBtn}
+          </div>
+        </td>
+      </tr>`;
+    })
+    .join("");
+
+  body.innerHTML = `
+    <div class="meta-preview-box" style="margin-bottom:14px; border-color:rgba(16,185,129,0.4);">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+        <div>
+          <div class="field-label" style="color:#34d399;">Why "${escapeHtml(cluster.primary_keyword)}" Is Recommended as Primary Keyword</div>
+          <div style="color:#e2e8f0; font-size:13px;">${escapeHtml(cluster.primary_recommendation_proof || "Top-scoring phrasing in this topic cluster.")}</div>
+        </div>
+        <button class="btn btn-primary btn-sm" id="kwModalToBriefBtn">📝 Generate Content Brief</button>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table class="clusters-table">
+        <thead>
+          <tr>
+            <th>Recommended Keyword</th>
+            <th>Recommended Placement</th>
+            <th>Selection Score</th>
+            <th>Chrome Rel</th>
+            <th>Slot</th>
+            <th>Hits</th>
+            <th style="text-align:right;">Action</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+    </div>
+  `;
+
+  body.querySelectorAll(".kw-copy-btn").forEach((b) => {
+    b.addEventListener("click", () => {
+      const kw = b.getAttribute("data-kw");
+      navigator.clipboard.writeText(kw);
+      showToast(`Copied: "${kw}"`);
+    });
+  });
+
+  body.querySelectorAll(".kw-promote-btn").forEach((b) => {
+    b.addEventListener("click", () => {
+      const oldPrimary = b.getAttribute("data-cluster");
+      const newPrimary = b.getAttribute("data-newkw");
+      promoteVariantToPrimary(oldPrimary, newPrimary);
+    });
+  });
+
+  document.getElementById("kwModalToBriefBtn").addEventListener("click", () => {
+    modal.classList.add("hidden");
+    openBriefForKeyword(cluster.primary_keyword);
+  });
+
+  modal.classList.remove("hidden");
+}
+
+function promoteVariantToPrimary(oldPrimaryKw, newPrimaryKw) {
+  const cluster = state.clusters.find((c) => c.primary_keyword === oldPrimaryKw);
+  if (!cluster) return;
+
+  const recs = cluster.recommended_keywords || [];
+  const chosenIdx = recs.findIndex((r) => r.keyword === newPrimaryKw);
+  if (chosenIdx > 0) {
+    const [chosen] = recs.splice(chosenIdx, 1);
+    recs[0].role = "Recommended Subheading (<h2>)";
+    recs[0].role_code = "h2";
+    chosen.role = "Primary Target (<title> & <h1>)";
+    chosen.role_code = "primary";
+    recs.unshift(chosen);
+
+    cluster.primary_keyword = newPrimaryKw;
+    cluster.chrome_relevance = chosen.chrome_relevance;
+    cluster.best_rank = chosen.best_rank;
+    cluster.hit_count = chosen.hit_count;
+    cluster.primary_recommendation_proof = `Manually promoted by user (${chosen.selection_score}/100 Selection Score, Chrome Rel ${chosen.chrome_relevance}, Slot #${chosen.best_rank}).`;
+
+    // Rebuild supporting & slug
+    cluster.supporting_keywords = recs
+      .slice(1)
+      .filter((r) => r.role_code !== "faq")
+      .map((r) => r.keyword)
+      .slice(0, 8);
+    const baseParts = cluster.suggested_slug.split("/");
+    const slugTail = newPrimaryKw.replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").split("-").slice(0, 8).join("-");
+    baseParts[baseParts.length - 1] = `${slugTail}.html`;
+    cluster.suggested_slug = baseParts.join("/");
+  }
+
+  state.recommendations = buildFallbackRecommendationsFromClusters(state.clusters);
+  renderRecommendationsPanel();
+  renderClustersTable();
+  openKeywordRecommenderModal(newPrimaryKw);
+  showToast(`Promoted "${newPrimaryKw}" to Primary Keyword!`);
+}
+
 // ---------------- Rendering Clusters Table ----------------
 
 function populateAngleFilterOptions() {
@@ -337,7 +626,6 @@ function renderClustersTable() {
     return true;
   });
 
-  // Render telemetry strip
   const tel = state.lastTelemetry || {};
   document.getElementById("telemetryStats").innerHTML = `
     <span class="badge badge-cyan">Showing ${filtered.length} / ${state.clusters.length} Clusters</span>
@@ -354,21 +642,33 @@ function renderClustersTable() {
   }
 
   tbody.innerHTML = filtered
-    .map((c, idx) => {
+    .map((c) => {
       const scoreCls = c.opportunity_score >= 70 ? "score-high" : c.opportunity_score >= 48 ? "score-mid" : "score-low";
       const isCovered = c.repo_status === "already_covered" || c.repo_status === "in_kanban";
 
-      // Supporting + Question pills
-      const qTags = (c.question_keywords || [])
-        .slice(0, 3)
-        .map((q) => `<span class="variant-tag variant-question" title="People-Also-Ask / Question variant">❓ ${escapeHtml(q)}</span>`)
-        .join("");
-      const sTags = (c.supporting_keywords || [])
-        .slice(0, 4)
-        .map((s) => `<span class="variant-tag">${escapeHtml(s)}</span>`)
-        .join("");
+      // Show recommended sub-keywords with their real Chrome Relevance numbers!
+      const subRecs = (c.recommended_keywords || []).slice(1, 7);
+      let variantsHtml = "";
+      if (subRecs.length) {
+        variantsHtml = subRecs
+          .map((rk) => {
+            const cls = rk.role_code === "faq" ? "variant-tag variant-question" : "variant-tag";
+            const prefix = rk.role_code === "faq" ? "❓ " : rk.role_code === "h2" ? "H2: " : "";
+            return `<span class="${cls}" title="${escapeHtml(rk.role)} — ${escapeHtml(rk.evidence_summary)}">${prefix}${escapeHtml(rk.keyword)} <strong style="opacity:0.75;">(${rk.chrome_relevance})</strong></span>`;
+          })
+          .join("");
+      } else {
+        const qTags = (c.question_keywords || [])
+          .slice(0, 3)
+          .map((q) => `<span class="variant-tag variant-question">❓ ${escapeHtml(q)}</span>`)
+          .join("");
+        const sTags = (c.supporting_keywords || [])
+          .slice(0, 4)
+          .map((s) => `<span class="variant-tag">${escapeHtml(s)}</span>`)
+          .join("");
+        variantsHtml = qTags + sTags;
+      }
 
-      // Demand column
       const trendBadgeCls =
         c.trend_direction === "rising"
           ? "badge-green"
@@ -380,7 +680,6 @@ function renderClustersTable() {
         ? `<div style="margin-top:4px; font-size:11.5px; color:#67e8f9;">CSV Vol: <strong>${escapeHtml(c.imported_volume)}</strong> ${c.imported_kd ? `· KD ${escapeHtml(c.imported_kd)}` : ""}</div>`
         : "";
 
-      // Repo Fit column
       let repoBadgeCls = "badge-cyan";
       if (c.repo_status === "fresh_spinoff") repoBadgeCls = "badge-green";
       else if (c.repo_status === "already_covered") repoBadgeCls = "badge-red";
@@ -400,6 +699,8 @@ function renderClustersTable() {
         ? `<div style="margin-top:5px;"><span class="badge ${cachedSerp.openness_level === "high" ? "badge-green" : cachedSerp.openness_level === "low" ? "badge-red" : "badge-amber"}">${escapeHtml(cachedSerp.openness_label)}</span></div>`
         : "";
 
+      const recCount = (c.recommended_keywords || []).length || c.member_count || 1;
+
       return `<tr class="${isCovered ? "row-dimmed" : ""}">
         <td>
           <div class="score-pill ${scoreCls}" title="Demand: ${c.demand_score} | Attainability: ${c.attainability_score} | Repo Fit: ${c.repo_status}">
@@ -407,14 +708,15 @@ function renderClustersTable() {
           </div>
         </td>
         <td>
-          <div class="primary-kw">${escapeHtml(c.primary_keyword)}</div>
-          <div class="slug-preview">→ ${escapeHtml(c.suggested_slug)} · ${c.member_count} variants</div>
-          <div class="variants-wrap">${qTags}${sTags}</div>
+          <div class="primary-kw">🎯 ${escapeHtml(c.primary_keyword)}</div>
+          ${c.primary_recommendation_proof ? `<div class="proof-note">${escapeHtml(c.primary_recommendation_proof)}</div>` : ""}
+          <div class="slug-preview">→ ${escapeHtml(c.suggested_slug)}</div>
+          <div class="variants-wrap">${variantsHtml}</div>
         </td>
         <td>
           <div style="font-size:12px;">
-            Chrome Rel: <strong>${c.chrome_relevance}</strong>
-            ${c.trends_score !== null ? ` · Trends: <strong>${c.trends_score}</strong>` : ""}
+            Chrome Rel: <strong>${c.chrome_relevance}</strong> ${c.relevance_top_pct ? `<span style="color:#34d399;">(Top ${c.relevance_top_pct}%)</span>` : ""}
+            ${c.trends_score !== null ? `<br>Trends: <strong>${c.trends_score}/100</strong>` : ""}
           </div>
           <div style="margin-top:4px;"><span class="badge ${trendBadgeCls}">${escapeHtml(c.trend_badge)}</span></div>
           ${renderSparklineSvg(c.sparkline)}
@@ -434,6 +736,7 @@ function renderClustersTable() {
         <td>
           <div class="action-stack">
             <button class="btn btn-primary btn-xs act-brief" data-kw="${escapeHtml(c.primary_keyword)}">📝 Brief</button>
+            <button class="btn btn-ghost btn-xs act-kws" data-kw="${escapeHtml(c.primary_keyword)}" title="Inspect all recommended keywords & data proof for this topic">📊 Keywords (${recCount})</button>
             ${serpEnabled ? `<button class="btn btn-secondary btn-xs act-serp" data-kw="${escapeHtml(c.primary_keyword)}">🔍 Top 10</button>` : ""}
             <button class="btn btn-ghost btn-xs act-kanban" data-kw="${escapeHtml(c.primary_keyword)}" title="Add to Editorial Kanban Board">📌 + Kanban</button>
           </div>
@@ -444,6 +747,9 @@ function renderClustersTable() {
 
   tbody.querySelectorAll(".act-brief").forEach((btn) => {
     btn.addEventListener("click", () => openBriefForKeyword(btn.getAttribute("data-kw")));
+  });
+  tbody.querySelectorAll(".act-kws").forEach((btn) => {
+    btn.addEventListener("click", () => openKeywordRecommenderModal(btn.getAttribute("data-kw")));
   });
   tbody.querySelectorAll(".act-serp").forEach((btn) => {
     btn.addEventListener("click", () => openSerpPeekForKeyword(btn.getAttribute("data-kw")));
@@ -581,10 +887,10 @@ async function addClusterToKanban(primaryKw, status = "planned", briefMd = "") {
     }),
   });
 
-  // Update cluster's local status so Duplicate Shield reflects it immediately
   cluster.repo_status = "in_kanban";
   cluster.repo_badge = `In Kanban (${status.charAt(0).toUpperCase() + status.slice(1)})`;
   await refreshKanban();
+  renderRecommendationsPanel();
   renderClustersTable();
   showToast(`Saved "${primaryKw}" to Kanban (${status}).`);
 }
@@ -645,12 +951,13 @@ function bindEvents() {
     const chosen = state.profiles.find((p) => p.id === e.target.value);
     if (chosen) {
       state.clusters = [];
+      state.recommendations = null;
+      document.getElementById("recommendationsSection").classList.add("hidden");
       document.getElementById("resultsSection").classList.add("hidden");
       await activateProfile(chosen);
     }
   });
 
-  // Module toggles
   const toggleMap = [
     ["toggleTrends", "trends_enabled"],
     ["toggleSerp", "serp_peek_enabled"],
@@ -681,19 +988,16 @@ function bindEvents() {
     });
   });
 
-  // Search triggers
   document.getElementById("runSearchBtn").addEventListener("click", runKeywordResearch);
   document.getElementById("seedInput").addEventListener("keydown", (e) => {
     if (e.key === "Enter") runKeywordResearch();
   });
   document.getElementById("smartDiscoverBtn").addEventListener("click", runSmartAutoDiscovery);
 
-  // Table filters
   document.getElementById("tableFilterInput").addEventListener("input", renderClustersTable);
   document.getElementById("intentFilterSelect").addEventListener("change", renderClustersTable);
   document.getElementById("angleFilterSelect").addEventListener("change", renderClustersTable);
 
-  // Repo modal
   document.getElementById("repoInspectBtn").addEventListener("click", () => {
     const scan = state.repoScan;
     const body = document.getElementById("repoModalBody");
@@ -725,7 +1029,6 @@ function bindEvents() {
     document.getElementById("repoModal").classList.remove("hidden");
   });
 
-  // Profile modal
   document.getElementById("editProfileBtn").addEventListener("click", () => {
     const p = state.activeProfile || {};
     document.getElementById("profName").value = p.name || "";
@@ -774,7 +1077,6 @@ function bindEvents() {
     showToast(`Saved profile: ${res.profile.name}`);
   });
 
-  // Brief Modal buttons
   document.getElementById("copyPromptBtn").addEventListener("click", () => {
     navigator.clipboard.writeText(document.getElementById("briefPromptBox").value);
     showToast("Copied Antigravity Build Prompt to clipboard!");
@@ -803,7 +1105,6 @@ function bindEvents() {
     );
   });
 
-  // CSV Modal
   document.getElementById("csvImportBtn").addEventListener("click", () => {
     document.getElementById("csvModal").classList.remove("hidden");
   });
@@ -829,7 +1130,6 @@ function bindEvents() {
     showToast(`Imported metrics for ${res.imported_count} keywords! Re-run search to merge.`);
   });
 
-  // Close modals
   document.querySelectorAll(".modal-close").forEach((btn) => {
     btn.addEventListener("click", () => {
       document.getElementById(btn.getAttribute("data-close")).classList.add("hidden");
