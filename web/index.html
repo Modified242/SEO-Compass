@@ -196,25 +196,54 @@
     </section>
   </main>
 
-  <!-- Modal: SEO Content Brief & Antigravity Prompt -->
+  <!-- Modal: SEO Content Brief & In-Article Keyword Recommender -->
   <div id="briefModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-    <div class="modal-card modal-lg">
+    <div class="modal-card modal-xl">
       <div class="modal-header">
-        <h3 id="briefModalTitle">SEO Content Brief</h3>
+        <h3 id="briefModalTitle">SEO Content Brief &amp; In-Topic Keyword Recommender</h3>
         <button class="modal-close" data-close="briefModal">&times;</button>
       </div>
       <div class="modal-body">
-        <div class="brief-quick-bar">
-          <button id="copyPromptBtn" class="btn btn-primary btn-sm">⚡ Copy Antigravity Build Prompt</button>
-          <button id="copyBriefBtn" class="btn btn-secondary btn-sm">📋 Copy Full Markdown Brief</button>
-          <button id="downloadBriefBtn" class="btn btn-ghost btn-sm">⬇ Download .md</button>
-          <button id="briefAddToKanbanBtn" class="btn btn-ghost btn-sm">📌 Save to Kanban (Planned)</button>
+        <div id="briefLoadingBanner" class="brief-loading-banner hidden">
+          🔬 Researching live in-topic concepts across top-ranking SERP articles, domain entities &amp; Google Chrome Suggest...
         </div>
-        <div class="brief-meta-cards" id="briefMetaCards"></div>
-        <label class="field-label">Ready-to-Paste Antigravity Prompt</label>
-        <textarea id="briefPromptBox" class="code-box" rows="4" readonly></textarea>
-        <label class="field-label" style="margin-top: 14px;">Complete Markdown Content Brief</label>
-        <textarea id="briefMarkdownBox" class="code-box" rows="15" readonly></textarea>
+
+        <div id="briefContentWrap">
+          <div class="brief-quick-bar">
+            <button id="copyPromptBtn" class="btn btn-primary btn-sm">⚡ Copy Antigravity Build Prompt</button>
+            <button id="copyBriefBtn" class="btn btn-secondary btn-sm">📋 Copy Full Markdown Brief</button>
+            <button id="downloadBriefBtn" class="btn btn-ghost btn-sm">⬇ Download .md</button>
+            <button id="briefAddToKanbanBtn" class="btn btn-ghost btn-sm">📌 Save to Kanban (Planned)</button>
+            <button id="briefRunTrendsBtn" class="btn btn-ghost btn-sm" title="Compare these in-article sub-keywords against the primary keyword on Google Trends">📈 + Trends Share</button>
+          </div>
+
+          <div class="brief-meta-cards" id="briefMetaCards"></div>
+
+          <!-- Interactive Data-Backed In-Article Keyword Recommender -->
+          <div id="briefArticleKwPanel" class="brief-kw-panel">
+            <div class="brief-kw-header">
+              <div>
+                <div class="brief-kw-title">🎯 Recommended Keywords *Inside* This Article <span class="badge badge-green" id="briefKwCountBadge">0 Selected</span></div>
+                <div class="brief-kw-sub" id="briefKwTelemetry">True subtopics, semantic entities &amp; reader questions mined for this topic (toggle any item to update the Brief &amp; Prompt live).</div>
+              </div>
+              <div class="brief-custom-kw-bar">
+                <input type="text" id="customBriefKwInput" class="input-sm" placeholder="Add custom in-topic keyword...">
+                <select id="customBriefKwRole" class="select-sm">
+                  <option value="semantic">Body Entity</option>
+                  <option value="h2">Subtopic &lt;h2&gt;</option>
+                  <option value="faq">FAQ Question</option>
+                </select>
+                <button id="addCustomBriefKwBtn" class="btn btn-ghost btn-xs">+ Add</button>
+              </div>
+            </div>
+            <div id="briefKwBuckets" class="brief-kw-buckets"></div>
+          </div>
+
+          <label class="field-label" style="margin-top: 14px;">Ready-to-Paste Antigravity Prompt (Auto-synced with selected keywords)</label>
+          <textarea id="briefPromptBox" class="code-box" rows="5" readonly></textarea>
+          <label class="field-label" style="margin-top: 14px;">Complete Markdown Content Brief</label>
+          <textarea id="briefMarkdownBox" class="code-box" rows="14" readonly></textarea>
+        </div>
       </div>
     </div>
   </div>

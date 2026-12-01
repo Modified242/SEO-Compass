@@ -122,6 +122,39 @@ def harvest_autocomplete(
         return cached
 
     prompts = build_expansion_queries(clean_seed, deep_mode=deep_mode)
+    aggregated, succeeded, errors = _run_prompt_batch(prompts, lang, country)
+
+    # Ensure the seed itself is always included
+    if clean_seed not in aggregated:
+        aggregated[clean_seed] = {
+            "keyword": clean_seed,
+            "chrome_relevance": 750,
+            "hit_count": 1,
+            "best_rank": 1,
+            "sources": ["seed"],
+        }
+
+    results = _finalize_suggest_scores(aggregated)
+    status = "live" if succeeded > 0 else "offline"
+    payload = {
+        "seed": clean_seed,
+        "source_status": status,
+        "prompts_succeeded": succeeded,
+        "prompts_failed": errors,
+        "keywords": results[:180],
+    }
+    if succeeded > 0:
+        db.set_cache(cache_key, "autocomplete", payload, ttl_seconds=86400)
+    return payload
+
+
+DIRECT_SOURCE_KINDS = {"direct", "direct_space", "core_direct"}
+
+
+def _run_prompt_batch(
+    prompts: list[tuple[str, str]], lang: str, country: str
+) -> tuple[dict[str, dict[str, Any]], int, int]:
+    """Fire a set of Autocomplete prompts in parallel and merge results (max relevance, hit counts, best slot)."""
     aggregated: dict[str, dict[str, Any]] = {}
     errors = 0
     succeeded = 0
@@ -144,7 +177,7 @@ def harvest_autocomplete(
                 kw = r["keyword"]
                 rel = r["chrome_relevance"]
                 # Direct seed completions have higher baseline global relevance than narrow prefix completions
-                adjusted_rel = rel if source_kind in {"direct", "direct_space"} else int(rel * 0.88)
+                adjusted_rel = rel if source_kind in DIRECT_SOURCE_KINDS else int(rel * 0.88)
                 existing = aggregated.get(kw)
                 if not existing:
                     aggregated[kw] = {
@@ -161,33 +194,90 @@ def harvest_autocomplete(
                     if source_kind not in existing["sources"]:
                         existing["sources"].append(source_kind)
 
-    # Ensure the seed itself is always included
-    if clean_seed not in aggregated:
-        aggregated[clean_seed] = {
-            "keyword": clean_seed,
-            "chrome_relevance": 750,
-            "hit_count": 1,
-            "best_rank": 1,
-            "sources": ["seed"],
-        }
+    return aggregated, succeeded, errors
 
-    # Compute normalized 0-100 demand proxy from chrome_relevance + multi-prompt hit_count
+
+def _finalize_suggest_scores(aggregated: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+    """Compute normalized 0-100 demand proxy from chrome_relevance + multi-prompt hit_count."""
     results = list(aggregated.values())
     for item in results:
         # Typical chrome_relevance spans 450..1300; hit_count bonus rewards terms suggested across multiple prompts
         base_norm = min(92.0, max(12.0, (item["chrome_relevance"] - 420) / 8.8))
         hit_bonus = min(14.0, (item["hit_count"] - 1) * 3.5)
         item["suggest_score"] = round(min(100.0, base_norm + hit_bonus), 1)
-
     results.sort(key=lambda x: (x["suggest_score"], x["chrome_relevance"], x["hit_count"]), reverse=True)
+    return results
 
-    status = "live" if succeeded > 0 else "offline"
+
+def build_article_prompts(primary: str, core: str | None, deep_mode: bool = False) -> list[tuple[str, str]]:
+    """Article-specific prompt set: full expansion of the primary keyword + PAA/related modifiers + core-topic expansion."""
+    p = " ".join(primary.strip().lower().split())
+    prompts = build_expansion_queries(p, deep_mode=deep_mode)
+    prompts += [
+        (f"is {p}", "question"),
+        (f"can {p}", "question"),
+        (f"does {p}", "question"),
+        (f"which {p}", "question"),
+        (f"{p} and ", "related"),
+        (f"{p} in ", "related"),
+        (f"{p} with ", "related"),
+        (f"{p} examples", "related"),
+        (f"{p} tips", "related"),
+        (f"{p} explained", "related"),
+    ]
+    if core and core != p:
+        c = " ".join(core.strip().lower().split())
+        prompts += [
+            (c, "core_direct"),
+            (f"{c} ", "core_direct"),
+            (f"how {c}", "question"),
+            (f"what {c}", "question"),
+            (f"why {c}", "question"),
+            (f"{c} meaning", "intent"),
+            (f"{c} vs ", "comparison"),
+            (f"{c} for ", "audience"),
+        ]
+
+    seen: set[str] = set()
+    unique: list[tuple[str, str]] = []
+    for q, kind in prompts:
+        if q not in seen:
+            seen.add(q)
+            unique.append((q, kind))
+    return unique
+
+
+def harvest_article_keywords(
+    primary: str,
+    core: str | None,
+    db: CompassDB,
+    lang: str = "en",
+    country: str = "us",
+    deep_mode: bool = False,
+) -> dict[str, Any]:
+    """Run a dedicated live Autocomplete harvest around ONE article's primary keyword."""
+    clean_primary = _clean_keyword(primary)
+    if not clean_primary:
+        return {"primary": primary, "source_status": "invalid_seed", "prompt_count": 0, "keywords": []}
+
+    cache_key = f"article_ac:v1:{lang}:{country}:{int(deep_mode)}:{clean_primary}|{core or ''}"
+    cached = db.get_cache(cache_key)
+    if cached is not None:
+        cached["source_status"] = "cached"
+        return cached
+
+    prompts = build_article_prompts(clean_primary, core, deep_mode=deep_mode)
+    aggregated, succeeded, errors = _run_prompt_batch(prompts, lang, country)
+    results = _finalize_suggest_scores(aggregated)
+
     payload = {
-        "seed": clean_seed,
-        "source_status": status,
+        "primary": clean_primary,
+        "core_seed": core,
+        "source_status": "live" if succeeded > 0 else "offline",
+        "prompt_count": len(prompts),
         "prompts_succeeded": succeeded,
         "prompts_failed": errors,
-        "keywords": results[:180],
+        "keywords": results[:250],
     }
     if succeeded > 0:
         db.set_cache(cache_key, "autocomplete", payload, ttl_seconds=86400)

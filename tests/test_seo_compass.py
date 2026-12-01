@@ -11,6 +11,12 @@ from datetime import datetime, timezone
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
+from seo_compass.article_keywords import (
+    _is_echo_or_noise,
+    build_in_article_recommendations,
+    extract_serp_in_topic_concepts,
+    get_domain_and_repo_concepts,
+)
 from seo_compass.astro_radar import get_upcoming_celestial_events
 from seo_compass.brief_generator import generate_content_brief
 from seo_compass.db import CompassDB
@@ -231,14 +237,87 @@ class TestSEOCompass(unittest.TestCase):
             self.assertIn("tarot", mod_names)
             self.assertIn("compatibility", mod_names)
 
-            # Verify per-cluster recommended_keywords & brief table integration
+            # Verify per-cluster recommended_keywords
             tarot_cluster = next(c for c in scored["clusters"] if c["angle"] == "tarot")
             self.assertEqual(len(tarot_cluster["recommended_keywords"]), 3)
             self.assertEqual(tarot_cluster["recommended_keywords"][0]["role_code"], "primary")
             self.assertIn("Selected #1 out of 3 variants", tarot_cluster["primary_recommendation_proof"])
 
-            brief = generate_content_brief(tarot_cluster, DEFAULT_ASTRO_PROFILE)
-            self.assertIn("| Recommended Keyword | Recommended Placement |", brief["brief_markdown"])
+    def test_in_article_brief_keyword_discovery_and_anti_echo(self) -> None:
+        """Verify true in-topic keyword discovery (SERP corpus + Domain Graph + Anti-Echo filter + dynamic Brief sync)."""
+        pk = "sagittarius tarot card"
+        pk_stems = {"sagittarius", "tarot", "card"}
+
+        # 1. Anti-echo & anti-noise filter must reject lazy search-string repetitions & junk suffixes
+        self.assertTrue(_is_echo_or_noise("sagittarius tarot card meaning", pk, pk_stems))
+        self.assertTrue(_is_echo_or_noise("free sagittarius tarot card", pk, pk_stems))
+        self.assertTrue(_is_echo_or_noise("sagittarius tarot card tattoo", pk, pk_stems))
+        self.assertTrue(_is_echo_or_noise("sagittarius tarot card reddit", pk, pk_stems))
+        self.assertFalse(_is_echo_or_noise("temperance tarot card", pk, pk_stems))
+        self.assertFalse(_is_echo_or_noise("8 of wands", pk, pk_stems))
+
+        # 2. Universal SERP competitor corpus mining on a non-astrology topic ('technical seo checklist')
+        mock_serp = {
+            "results": [
+                {
+                    "title": "Complete Technical SEO Checklist",
+                    "snippet": "Improve crawl budget and core web vitals across your site.",
+                    "headings": ["Core Web Vitals Optimization", "XML Sitemap & Robots.txt", "How do canonical tags prevent duplicate content?"],
+                    "bold_terms": ["core web vitals", "structured data json ld"],
+                    "body_text": "Every site audit starts with crawl budget, canonical tags, and core web vitals.",
+                },
+                {
+                    "title": "Technical SEO Audit Guide",
+                    "snippet": "Fix canonical tags, core web vitals, and structured data.",
+                    "headings": ["Core Web Vitals Metrics", "Structured Data JSON LD"],
+                    "bold_terms": ["crawl budget"],
+                    "body_text": "Check your xml sitemap and crawl budget regularly.",
+                },
+            ]
+        }
+        mined = extract_serp_in_topic_concepts(mock_serp, "technical seo checklist")
+        self.assertIn("core web vitals", mined)
+        self.assertGreaterEqual(mined["core web vitals"]["serp_doc_count"], 2)
+
+        # 3. Domain + Suggest validation for 'sagittarius tarot card' + dynamic Brief toggle sync
+        domain_concepts = get_domain_and_repo_concepts(pk, "tarot", ["sagittarius"], {"pages": []})
+        self.assertIn("temperance tarot card", domain_concepts)
+        self.assertIn("wheel of fortune jupiter", domain_concepts)
+
+        suggest_rows = [
+            {"keyword": "temperance tarot card", "chrome_relevance": 1150, "suggest_score": 91.0, "best_rank": 1, "hit_count": 2},
+            {"keyword": "temperance upright and reversed", "chrome_relevance": 940, "suggest_score": 82.0, "best_rank": 2, "hit_count": 1},
+            {"keyword": "why is temperance the sagittarius card", "chrome_relevance": 860, "suggest_score": 76.0, "best_rank": 2, "hit_count": 1},
+            {"keyword": "sagittarius tarot card tattoo", "chrome_relevance": 1200, "suggest_score": 95.0, "best_rank": 1, "hit_count": 1},
+        ]
+        ak = build_in_article_recommendations(pk, domain_concepts, suggest_rows)
+        all_recommended = [
+            k["keyword"]
+            for grp in ak["groups"].values()
+            for k in grp
+        ]
+        self.assertIn("temperance tarot card", all_recommended)
+        self.assertNotIn("sagittarius tarot card tattoo", all_recommended)
+
+        sample_cluster = {
+            "primary_keyword": pk,
+            "suggested_slug": "articles/tarot/sagittarius-tarot-card.html",
+            "angle": "tarot",
+            "intent": "Informational",
+            "opportunity_score": 88.0,
+            "repo_badge": "Fresh Spin-Off Angle",
+        }
+        brief1 = generate_content_brief(sample_cluster, DEFAULT_ASTRO_PROFILE, article_keywords=ak)
+        self.assertIn("temperance tarot card", brief1["brief_markdown"])
+        self.assertIn("temperance tarot card", brief1["antigravity_prompt"])
+
+        # Uncheck 'temperance tarot card' -> should immediately disappear from brief & prompt!
+        for grp in ak["groups"].values():
+            for item in grp:
+                if item["keyword"] == "temperance tarot card":
+                    item["selected"] = False
+        brief2 = generate_content_brief(sample_cluster, DEFAULT_ASTRO_PROFILE, article_keywords=ak)
+        self.assertNotIn("temperance tarot card", brief2["antigravity_prompt"])
 
 
 if __name__ == "__main__":

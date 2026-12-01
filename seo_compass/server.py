@@ -11,6 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+from .article_keywords import research_article_keywords
 from .astro_radar import get_upcoming_celestial_events
 from .autocomplete import harvest_autocomplete
 from .brief_generator import generate_content_brief
@@ -258,10 +259,36 @@ def create_handler(ctx: CompassAppContext) -> type[BaseHTTPRequestHandler]:
                     return
                 cluster = body.get("cluster") if isinstance(body.get("cluster"), dict) else {}
                 serp_data = body.get("serp_data") if isinstance(body.get("serp_data"), dict) else None
-                if not cluster.get("primary_keyword"):
+                article_keywords = body.get("article_keywords") if isinstance(body.get("article_keywords"), dict) else None
+                pk = str(cluster.get("primary_keyword") or "").strip()
+                if not pk:
                     self._send_json({"error": "cluster.primary_keyword is required"}, 400)
                     return
-                brief = generate_content_brief(cluster, prof, serp_data=serp_data)
+
+                # Run live In-Article Topic Keyword Research automatically when not yet supplied!
+                if article_keywords is None:
+                    repo_scan = scan_repository(prof.get("repo_path", ""))
+                    run_serp = bool(prof["toggles"].get("serp_peek_enabled", True))
+                    run_trends_in_brief = bool(body.get("run_trends", False))
+                    if serp_data is None and run_serp:
+                        serp_data = inspect_serp_top10(pk, ctx.db, fetch_headings=True)
+                    article_keywords = research_article_keywords(
+                        primary_keyword=pk,
+                        profile=prof,
+                        db=ctx.db,
+                        repo_scan=repo_scan,
+                        serp_data=serp_data,
+                        trends_engine=ctx.trends,
+                        run_serp=run_serp,
+                        run_trends=run_trends_in_brief,
+                    )
+
+                brief = generate_content_brief(
+                    cluster,
+                    prof,
+                    serp_data=serp_data,
+                    article_keywords=article_keywords,
+                )
                 self._send_json(brief)
                 return
 

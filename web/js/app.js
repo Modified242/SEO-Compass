@@ -9,6 +9,7 @@ const state = {
   lastTelemetry: null,
   kanbanItems: [],
   serpCache: {},
+  articleKeywordsCache: {},
   activeBriefCluster: null,
   activeBriefData: null,
 };
@@ -761,12 +762,28 @@ function renderClustersTable() {
 
 // ---------------- Modals: Content Brief & SERP Peek ----------------
 
-async function openBriefForKeyword(primaryKw) {
+async function openBriefForKeyword(primaryKw, opts = {}) {
   const cluster = state.clusters.find((c) => c.primary_keyword === primaryKw);
   if (!cluster || !state.activeProfile) return;
 
   state.activeBriefCluster = cluster;
   const serpData = state.serpCache[primaryKw] || null;
+  const modal = document.getElementById("briefModal");
+  const loadingBanner = document.getElementById("briefLoadingBanner");
+  const contentWrap = document.getElementById("briefContentWrap");
+
+  document.getElementById("briefModalTitle").textContent = `📝 Content Brief & In-Topic Keywords: "${cluster.primary_keyword}"`;
+  modal.classList.remove("hidden");
+
+  const cachedAk = opts.forceRefresh ? null : (opts.articleKeywords || state.articleKeywordsCache[primaryKw] || null);
+  const isLiveFetch = !cachedAk || !!opts.runTrends;
+
+  if (isLiveFetch) {
+    loadingBanner.classList.remove("hidden");
+    if (!state.activeBriefData || state.activeBriefData.primary_keyword !== primaryKw) {
+      contentWrap.style.opacity = "0.45";
+    }
+  }
 
   try {
     const brief = await apiFetch("/api/brief", {
@@ -775,10 +792,15 @@ async function openBriefForKeyword(primaryKw) {
         profile_id: state.activeProfile.id,
         cluster,
         serp_data: serpData,
+        article_keywords: opts.runTrends ? null : cachedAk,
+        run_trends: !!opts.runTrends,
       }),
     });
     state.activeBriefData = brief;
-    document.getElementById("briefModalTitle").textContent = `📝 Content Brief: ${cluster.primary_keyword}`;
+    if (brief.article_keywords) {
+      state.articleKeywordsCache[primaryKw] = brief.article_keywords;
+    }
+
     document.getElementById("briefMetaCards").innerHTML = `
       <div class="meta-preview-box">
         <div class="field-label">&lt;title&gt; (${brief.seo_title.length} chars)</div>
@@ -789,12 +811,85 @@ async function openBriefForKeyword(primaryKw) {
         <div style="color:#cbd5e1;">${escapeHtml(brief.meta_description)}</div>
       </div>
     `;
+    renderInBriefKeywordPicker(primaryKw, brief.article_keywords);
     document.getElementById("briefPromptBox").value = brief.antigravity_prompt || "";
     document.getElementById("briefMarkdownBox").value = brief.brief_markdown || "";
-    document.getElementById("briefModal").classList.remove("hidden");
   } catch (err) {
     showToast(`Brief error: ${err.message}`);
+  } finally {
+    loadingBanner.classList.add("hidden");
+    contentWrap.style.opacity = "1";
   }
+}
+
+function renderInBriefKeywordPicker(primaryKw, ak) {
+  const bucketsEl = document.getElementById("briefKwBuckets");
+  const telemetryEl = document.getElementById("briefKwTelemetry");
+  const countBadge = document.getElementById("briefKwCountBadge");
+
+  if (!ak || !ak.groups) {
+    bucketsEl.innerHTML = `<p style="color:#94a3b8; font-size:12.5px;">No in-article topic keywords available.</p>`;
+    countBadge.textContent = "0 Selected";
+    return;
+  }
+
+  const groups = ak.groups;
+  const allRows = [...(groups.h2 || []), ...(groups.semantic || []), ...(groups.faq || [])];
+  const selectedCount = allRows.filter((k) => k.selected !== false).length;
+  countBadge.textContent = `${selectedCount} / ${allRows.length} Included in Brief`;
+
+  telemetryEl.innerHTML = `Mined from <strong>${ak.serp_docs_analyzed || 0}</strong> ranking SERP articles (<strong>${ak.serp_concepts_mined || 0}</strong> competitor sub-concepts) + <strong>${ak.domain_concepts_seeded || 0}</strong> domain entities · Validated via <strong>${ak.suggest_prompts_run || 0}</strong> Chrome Suggest prompts (<code>${escapeHtml(ak.autocomplete_status || "n/a")}</code>${ak.trends_status && ak.trends_status !== "disabled" ? `, Trends: ${escapeHtml(ak.trends_status)}` : ""}).`;
+
+  const bucketDefs = [
+    { key: "h2", title: "📑 Subtopic <h2> Keywords", subtitle: "Dedicate a section" },
+    { key: "semantic", title: "🧠 In-Topic Concepts & Entities", subtitle: "Weave into body copy" },
+    { key: "faq", title: "❓ Reader FAQ Questions", subtitle: "FAQPage schema" },
+  ];
+
+  bucketsEl.innerHTML = bucketDefs
+    .map((b) => {
+      const items = groups[b.key] || [];
+      const itemsHtml = items.length
+        ? items
+            .map((item, idx) => {
+              const isChecked = item.selected !== false;
+              const score = Math.round(item.topic_score ?? item.recommendation_score ?? 80);
+              const scoreCls = score >= 75 ? "badge-green" : score >= 55 ? "badge-cyan" : "badge-muted";
+              return `<label class="brief-kw-item ${isChecked ? "" : "unchecked"}">
+                <input type="checkbox" class="brief-kw-toggle" data-group="${b.key}" data-idx="${idx}" ${isChecked ? "checked" : ""}>
+                <div style="flex:1;">
+                  <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                    <span class="brief-kw-name">${escapeHtml(item.keyword)}</span>
+                    <span class="badge ${scoreCls}" title="In-Article Topic Score">${score}</span>
+                  </div>
+                  <div class="brief-kw-proof">${escapeHtml(item.evidence || "Custom keyword")}</div>
+                </div>
+              </label>`;
+            })
+            .join("")
+        : `<div style="color:#64748b; font-size:12px; padding:8px 0;">No items in this bucket yet.</div>`;
+
+      return `<div class="brief-bucket-col">
+        <div class="brief-bucket-heading">
+          <span>${b.title}</span>
+          <span style="font-size:11px; font-weight:400; color:#94a3b8;">${b.subtitle}</span>
+        </div>
+        <div>${itemsHtml}</div>
+      </div>`;
+    })
+    .join("");
+
+  bucketsEl.querySelectorAll(".brief-kw-toggle").forEach((chk) => {
+    chk.addEventListener("change", async (e) => {
+      const grp = e.target.getAttribute("data-group");
+      const idx = Number(e.target.getAttribute("data-idx"));
+      if (ak.groups[grp] && ak.groups[grp][idx]) {
+        ak.groups[grp][idx].selected = e.target.checked;
+        state.articleKeywordsCache[primaryKw] = ak;
+        await openBriefForKeyword(primaryKw, { articleKeywords: ak });
+      }
+    });
+  });
 }
 
 async function openSerpPeekForKeyword(primaryKw) {
@@ -1103,6 +1198,48 @@ function bindEvents() {
       "planned",
       state.activeBriefData.brief_markdown
     );
+  });
+
+  document.getElementById("briefRunTrendsBtn").addEventListener("click", async () => {
+    if (!state.activeBriefCluster) return;
+    showToast("Checking Google Trends share for in-article concepts...");
+    await openBriefForKeyword(state.activeBriefCluster.primary_keyword, {
+      runTrends: true,
+      forceRefresh: true,
+    });
+  });
+
+  document.getElementById("addCustomBriefKwBtn").addEventListener("click", async () => {
+    if (!state.activeBriefCluster) return;
+    const kwInput = document.getElementById("customBriefKwInput");
+    const roleSel = document.getElementById("customBriefKwRole");
+    const kw = kwInput.value.trim().toLowerCase();
+    if (!kw) return;
+    const pk = state.activeBriefCluster.primary_keyword;
+    const ak = state.articleKeywordsCache[pk] || {
+      primary_keyword: pk,
+      groups: { h2: [], semantic: [], faq: [] },
+    };
+    const role = roleSel.value || "semantic";
+    ak.groups[role] = ak.groups[role] || [];
+    ak.groups[role].unshift({
+      keyword: kw,
+      role_code: role,
+      role_label: role === "h2" ? "Subtopic <h2> Heading" : role === "faq" ? "FAQ Question" : "In-Topic Entity",
+      topic_score: 95,
+      evidence: "Added manually by editor",
+      usage:
+        role === "h2"
+          ? `Dedicate an <h2> section to '${kw}'.`
+          : role === "faq"
+          ? `Answer '${kw}?' concisely in the FAQPage section.`
+          : `Weave '${kw}' naturally into body paragraphs.`,
+      selected: true,
+    });
+    kwInput.value = "";
+    state.articleKeywordsCache[pk] = ak;
+    await openBriefForKeyword(pk, { articleKeywords: ak });
+    showToast(`Added "${kw}" to in-article brief!`);
   });
 
   document.getElementById("csvImportBtn").addEventListener("click", () => {

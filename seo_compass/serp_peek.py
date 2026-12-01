@@ -1,15 +1,16 @@
-"""Toggleable Live SERP Top-10 Competitor Peek & Weak-Spot Detector.
+"""Toggleable Live SERP Top-10 Competitor Peek, Weak-Spot Detector & Article Corpus Extractor.
 
 Uses clean public search results without ever solving or bypassing anti-bot challenges.
 Identifies forum/indie 'Weak Spots' (Reddit, Quora, Medium, niche blogs) vs media giants,
-and extracts ranking <title> and <h2> outlines for content brief inspiration.
+and extracts ranking <title>, <h2>/<h3> outlines, bold concepts, and body text samples
+for data-backed in-article topic keyword discovery.
 """
 
 from __future__ import annotations
 
-import re
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from html.parser import HTMLParser
 from typing import Any
 
@@ -48,6 +49,8 @@ MEGA_AUTHORITY_DOMAINS = {
     "astrosage.com",
     "britannica.com",
 }
+
+SKIP_CONTENT_TAGS = {"script", "style", "nav", "footer", "header", "aside", "noscript", "svg", "form"}
 
 
 class _DDGLiteParser(HTMLParser):
@@ -93,28 +96,73 @@ class _DDGLiteParser(HTMLParser):
             self._cur_snippet.append(data)
 
 
-class _HeadingExtractor(HTMLParser):
+class _ArticleCorpusExtractor(HTMLParser):
+    """Extracts H2/H3 subheadings, bolded key terms, and clean body sentences from ranking articles."""
+
     def __init__(self) -> None:
         super().__init__()
         self.h2s: list[str] = []
-        self._in_h2 = False
-        self._buf: list[str] = []
+        self.bold_terms: list[str] = []
+        self.body_chunks: list[str] = []
+        self._skip_depth = 0
+        self._in_heading = False
+        self._in_bold = False
+        self._in_para = False
+        self._heading_buf: list[str] = []
+        self._bold_buf: list[str] = []
+        self._para_buf: list[str] = []
+        self._body_chars = 0
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if tag.lower() in {"h2", "h3"} and len(self.h2s) < 10:
-            self._in_h2 = True
-            self._buf = []
+        t = tag.lower()
+        if t in SKIP_CONTENT_TAGS:
+            self._skip_depth += 1
+            return
+        if self._skip_depth > 0:
+            return
+        if t in {"h2", "h3"} and len(self.h2s) < 14:
+            self._in_heading = True
+            self._heading_buf = []
+        elif t in {"strong", "b"} and len(self.bold_terms) < 30:
+            self._in_bold = True
+            self._bold_buf = []
+        elif t in {"p", "li"} and self._body_chars < 9000:
+            self._in_para = True
+            self._para_buf = []
 
     def handle_endtag(self, tag: str) -> None:
-        if tag.lower() in {"h2", "h3"} and self._in_h2:
-            self._in_h2 = False
-            txt = " ".join("".join(self._buf).split())
+        t = tag.lower()
+        if t in SKIP_CONTENT_TAGS and self._skip_depth > 0:
+            self._skip_depth -= 1
+            return
+        if self._skip_depth > 0:
+            return
+        if t in {"h2", "h3"} and self._in_heading:
+            self._in_heading = False
+            txt = " ".join("".join(self._heading_buf).split())
             if 4 <= len(txt) <= 110 and txt not in self.h2s:
                 self.h2s.append(txt)
+        elif t in {"strong", "b"} and self._in_bold:
+            self._in_bold = False
+            txt = " ".join("".join(self._bold_buf).split()).strip(":—-•. ")
+            if 3 <= len(txt) <= 55 and txt not in self.bold_terms:
+                self.bold_terms.append(txt)
+        elif t in {"p", "li"} and self._in_para:
+            self._in_para = False
+            txt = " ".join("".join(self._para_buf).split())
+            if len(txt) >= 25 and self._body_chars < 9000:
+                self.body_chunks.append(txt)
+                self._body_chars += len(txt)
 
     def handle_data(self, data: str) -> None:
-        if self._in_h2:
-            self._buf.append(data)
+        if self._skip_depth > 0:
+            return
+        if self._in_heading:
+            self._heading_buf.append(data)
+        if self._in_bold:
+            self._bold_buf.append(data)
+        if self._in_para:
+            self._para_buf.append(data)
 
 
 def _unwrap_ddg_url(href: str) -> str:
@@ -140,25 +188,29 @@ def _extract_domain(url: str) -> str:
         return ""
 
 
-def _fetch_page_headings(url: str, timeout: float = 3.2) -> list[str]:
+def _fetch_page_corpus(url: str, timeout: float = 3.2) -> dict[str, Any]:
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             ctype = resp.headers.get("Content-Type", "").lower()
             if "html" not in ctype:
-                return []
-            raw = resp.read(220_000).decode("utf-8", errors="replace")
-        hp = _HeadingExtractor()
-        hp.feed(raw)
-        return hp.h2s[:6]
+                return {"headings": [], "bold_terms": [], "body_text": ""}
+            raw = resp.read(240_000).decode("utf-8", errors="replace")
+        extractor = _ArticleCorpusExtractor()
+        extractor.feed(raw)
+        return {
+            "headings": extractor.h2s[:10],
+            "bold_terms": extractor.bold_terms[:24],
+            "body_text": " ".join(extractor.body_chunks)[:7500],
+        }
     except Exception:
-        return []
+        return {"headings": [], "bold_terms": [], "body_text": ""}
 
 
 def inspect_serp_top10(keyword: str, db: CompassDB, fetch_headings: bool = True) -> dict[str, Any]:
-    """Fetch top 10 organic results, classify domain authority vs weak spots, and pull competitor H2s."""
+    """Fetch top 10 organic results, classify domain authority vs weak spots, and pull competitor corpus."""
     clean_kw = " ".join(keyword.strip().lower().split())
-    cache_key = f"serp:v1:{int(fetch_headings)}:{clean_kw}"
+    cache_key = f"serp:v2:{int(fetch_headings)}:{clean_kw}"
     cached = db.get_cache(cache_key)
     if cached is not None:
         cached["source_status"] = "cached"
@@ -205,10 +257,10 @@ def inspect_serp_top10(keyword: str, db: CompassDB, fetch_headings: bool = True)
     parser = _DDGLiteParser()
     parser.feed(html_text)
 
-    seen_domains: set[str] = set()
     top_rows: list[dict[str, Any]] = []
     weak_spots = 0
     giants = 0
+    fetch_targets: list[tuple[int, str]] = []
 
     for idx, item in enumerate(parser.results[:10]):
         domain = _extract_domain(item["url"])
@@ -223,11 +275,9 @@ def inspect_serp_top10(keyword: str, db: CompassDB, fetch_headings: bool = True)
         else:
             tier = "niche_site"
 
-        headings: list[str] = []
-        if fetch_headings and len(top_rows) < 3 and tier != "weak_spot_ugc":
-            headings = _fetch_page_headings(item["url"])
+        if fetch_headings and len(fetch_targets) < 5 and tier != "weak_spot_ugc":
+            fetch_targets.append((idx, item["url"]))
 
-        seen_domains.add(domain)
         top_rows.append(
             {
                 "position": idx + 1,
@@ -236,9 +286,21 @@ def inspect_serp_top10(keyword: str, db: CompassDB, fetch_headings: bool = True)
                 "url": item["url"],
                 "snippet": item["snippet"],
                 "tier": tier,
-                "headings": headings,
+                "headings": [],
+                "bold_terms": [],
+                "body_text": "",
             }
         )
+
+    if fetch_targets:
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            fmap = {pool.submit(_fetch_page_corpus, target_url): row_idx for row_idx, target_url in fetch_targets}
+            for fut in as_completed(fmap):
+                row_idx = fmap[fut]
+                corpus = fut.result()
+                top_rows[row_idx]["headings"] = corpus["headings"]
+                top_rows[row_idx]["bold_terms"] = corpus["bold_terms"]
+                top_rows[row_idx]["body_text"] = corpus["body_text"]
 
     niche_count = max(0, len(top_rows) - weak_spots - giants)
     if weak_spots >= 2 or (giants <= 2 and niche_count >= 5):
