@@ -1,0 +1,49 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "seo-compass"
+version = "2.0.0"
+description = "Async SEO Keyword Research, Multi-Provider LLM Brief Cascade & Mystical Content Intelligence Platform"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Astro Insight Engineering" }]
+dependencies = [
+    "aiohttp>=3.9.0",
+    "Pillow>=10.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "mypy>=1.10.0",
+    "ruff>=0.5.0",
+    "black>=24.4.0",
+]
+
+[project.scripts]
+seo-compass = "run:main"
+
+[tool.setuptools.packages.find]
+include = ["seo_compass*"]
+
+[tool.black]
+line-length = 110
+target-version = ["py310", "py311", "py312", "py313"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E501"]
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = true
+ignore_missing_imports = true

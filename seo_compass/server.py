@@ -1,7 +1,8 @@
-"""Multi-threaded HTTP server exposing the SEO Compass REST API and static English Web UI."""
+"""Multi-threaded HTTP server exposing the SEO Compass REST API and modular ES6 Web UI."""
 
 from __future__ import annotations
 
+import asyncio
 import json
 import mimetypes
 import re
@@ -12,12 +13,16 @@ from pathlib import Path
 from typing import Any
 
 from .article_keywords import research_article_keywords
-from .astro_radar import get_upcoming_celestial_events
-from .autocomplete import harvest_autocomplete
+from .astro_radar import auto_draft_upcoming_transit_briefs, get_upcoming_celestial_events
+from .async_http import HAS_AIOHTTP, run_async
+from .autocomplete import harvest_autocomplete_async, harvest_oracle_questions
 from .brief_generator import generate_content_brief
 from .db import CompassDB
-from .profiles import ProfileManager
+from .env_loader import load_dotenv_file
+from .llm_cascade import LLMCascadeClient
+from .profiles import ProfileManager, ProfileValidationError
 from .repo_scanner import generate_smart_discovery_seeds, scan_repository
+from .schema_validator import generate_astrology_json_ld, validate_json_ld_payload
 from .scorer import cluster_and_score_keywords
 from .serp_peek import inspect_serp_top10
 from .trends import AnchorTrendsEngine
@@ -27,20 +32,36 @@ class CompassAppContext:
     """Shared application services across HTTP worker threads."""
 
     def __init__(self, root_dir: Path, data_dir: Path | None = None) -> None:
+        load_dotenv_file(Path(root_dir) / ".env")
         self.root_dir = Path(root_dir)
         self.web_dir = self.root_dir / "web"
         actual_data_dir = Path(data_dir) if data_dir else (self.root_dir / "data")
         self.db = CompassDB(actual_data_dir / "seo_compass.db")
-        self.profiles = ProfileManager(self.root_dir / "profiles")
+        # Strictly validates all profile JSON schemas BEFORE server binds port!
+        self.profiles = ProfileManager(self.root_dir / "profiles", strict_startup_validation=True)
         self.trends = AnchorTrendsEngine(self.db)
+        self.llm = LLMCascadeClient(db=self.db)
+
+
+async def _harvest_multiple_seeds_async(
+    seeds: list[str],
+    db: CompassDB,
+    lang: str,
+    country: str,
+    deep_mode: bool,
+) -> list[dict[str, Any]]:
+    tasks = [
+        harvest_autocomplete_async(seed=sd, db=db, lang=lang, country=country, deep_mode=deep_mode)
+        for sd in seeds
+    ]
+    return list(await asyncio.gather(*tasks))
 
 
 def create_handler(ctx: CompassAppContext) -> type[BaseHTTPRequestHandler]:
     class CompassRequestHandler(BaseHTTPRequestHandler):
-        server_version = "SEOCompass/1.0"
+        server_version = "SEOCompass/2.0"
 
         def log_message(self, fmt: str, *args: Any) -> None:
-            # Keep console logs clean and quiet unless errors occur
             return
 
         def _send_json(self, payload: Any, status: int = 200) -> None:
@@ -49,6 +70,14 @@ def create_handler(ctx: CompassAppContext) -> type[BaseHTTPRequestHandler]:
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _send_text(self, text: str, content_type: str = "text/plain; charset=utf-8", status: int = 200) -> None:
+            body = text.encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
 
@@ -63,7 +92,7 @@ def create_handler(ctx: CompassAppContext) -> type[BaseHTTPRequestHandler]:
             except json.JSONDecodeError:
                 return {}
 
-        # ---------------- Routing ----------------
+        # ---------------- GET ----------------
 
         def do_GET(self) -> None:
             parsed = urllib.parse.urlparse(self.path)
@@ -71,7 +100,15 @@ def create_handler(ctx: CompassAppContext) -> type[BaseHTTPRequestHandler]:
             qs = urllib.parse.parse_qs(parsed.query)
 
             if path == "/api/health":
-                self._send_json({"ok": True, "service": "seo-compass", "version": "1.0.0"})
+                self._send_json(
+                    {
+                        "ok": True,
+                        "service": "seo-compass",
+                        "version": "2.0.0",
+                        "async_transport": "aiohttp" if HAS_AIOHTTP else "asyncio_urllib",
+                        "llm_providers_configured": ctx.llm.has_any_provider_key(),
+                    }
+                )
                 return
 
             if path == "/api/profiles":
@@ -85,7 +122,6 @@ def create_handler(ctx: CompassAppContext) -> type[BaseHTTPRequestHandler]:
                     self._send_json({"error": "Profile not found"}, 404)
                     return
                 scan = scan_repository(prof.get("repo_path", ""))
-                # Strip verbose internal_links arrays from summary payload to keep UI snappy
                 slim_pages = [
                     {k: v for k, v in p.items() if k != "internal_links"}
                     for p in scan.get("pages", [])
@@ -97,6 +133,7 @@ def create_handler(ctx: CompassAppContext) -> type[BaseHTTPRequestHandler]:
                         "mode": scan["mode"],
                         "repo_path": scan["repo_path"],
                         "page_count": scan["page_count"],
+                        "avg_social_score": scan.get("avg_social_score", 0),
                         "pages": slim_pages,
                     }
                 )
@@ -137,6 +174,15 @@ def create_handler(ctx: CompassAppContext) -> type[BaseHTTPRequestHandler]:
                 self._send_json({"profile_id": profile_id, "history": rows})
                 return
 
+            if path == "/api/db/export":
+                target = (qs.get("target") or ["d1"])[0].lower()
+                if target == "kv":
+                    self._send_json({"target": "cloudflare_kv", "entries": ctx.db.export_kv_json()})
+                else:
+                    sql_dump = ctx.db.export_d1_sql()
+                    self._send_text(sql_dump, content_type="application/sql; charset=utf-8")
+                return
+
             hist_match = re.match(r"^/api/history/(\d+)$", path)
             if hist_match:
                 record = ctx.db.get_search_by_id(int(hist_match.group(1)))
@@ -146,8 +192,9 @@ def create_handler(ctx: CompassAppContext) -> type[BaseHTTPRequestHandler]:
                 self._send_json(record)
                 return
 
-            # Static SPA files
             self._serve_static(path)
+
+        # ---------------- POST ----------------
 
         def do_POST(self) -> None:
             parsed = urllib.parse.urlparse(self.path)
@@ -155,7 +202,11 @@ def create_handler(ctx: CompassAppContext) -> type[BaseHTTPRequestHandler]:
             body = self._read_json_body()
 
             if path == "/api/profiles":
-                saved = ctx.profiles.save_profile(body)
+                try:
+                    saved = ctx.profiles.save_profile(body, strict=bool(body.get("strict", False)))
+                except ProfileValidationError as exc:
+                    self._send_json({"error": str(exc)}, 400)
+                    return
                 self._send_json({"profile": saved})
                 return
 
@@ -190,20 +241,22 @@ def create_handler(ctx: CompassAppContext) -> type[BaseHTTPRequestHandler]:
                 deep_mode = bool(body.get("deep_mode", False))
                 run_trends = bool(body.get("trends_enabled", prof["toggles"].get("trends_enabled", True)))
 
-                combined_raw: dict[str, dict[str, Any]] = {}
-                autocomplete_statuses: list[str] = []
-
-                for sd in seeds[:4]:
-                    harvest = harvest_autocomplete(
-                        seed=sd,
+                harvest_list = run_async(
+                    _harvest_multiple_seeds_async(
+                        seeds=seeds[:4],
                         db=ctx.db,
                         lang=prof.get("language", "en"),
                         country=prof.get("country", "us"),
                         deep_mode=deep_mode,
                     )
-                    autocomplete_statuses.append(harvest["source_status"])
+                )
+
+                combined_raw: dict[str, dict[str, Any]] = {}
+                autocomplete_statuses: list[str] = []
+                for harvest in harvest_list:
+                    autocomplete_statuses.append(str(harvest["source_status"]))
                     for kw_item in harvest.get("keywords", []):
-                        k = kw_item["keyword"]
+                        k = str(kw_item["keyword"])
                         if k not in combined_raw or kw_item["suggest_score"] > combined_raw[k]["suggest_score"]:
                             combined_raw[k] = kw_item
 
@@ -265,7 +318,6 @@ def create_handler(ctx: CompassAppContext) -> type[BaseHTTPRequestHandler]:
                     self._send_json({"error": "cluster.primary_keyword is required"}, 400)
                     return
 
-                # Run live In-Article Topic Keyword Research automatically when not yet supplied!
                 if article_keywords is None:
                     repo_scan = scan_repository(prof.get("repo_path", ""))
                     run_serp = bool(prof["toggles"].get("serp_peek_enabled", True))
@@ -288,8 +340,52 @@ def create_handler(ctx: CompassAppContext) -> type[BaseHTTPRequestHandler]:
                     prof,
                     serp_data=serp_data,
                     article_keywords=article_keywords,
+                    llm_client=ctx.llm,
+                    use_llm_cascade=bool(body.get("use_llm", True)),
                 )
                 self._send_json(brief)
+                return
+
+            if path == "/api/oracle-mining":
+                profile_id = str(body.get("profile_id") or "astro-insight")
+                prof = ctx.profiles.get_profile(profile_id) or {"language": "en", "country": "us"}
+                topic = str(body.get("topic") or "tarot").strip()
+                res = harvest_oracle_questions(
+                    topic=topic,
+                    db=ctx.db,
+                    lang=str(prof.get("language", "en")),
+                    country=str(prof.get("country", "us")),
+                )
+                self._send_json(res)
+                return
+
+            if path == "/api/astro-radar/auto-briefs":
+                profile_id = str(body.get("profile_id") or "astro-insight")
+                prof = ctx.profiles.get_profile(profile_id)
+                if not prof:
+                    self._send_json({"error": "Profile not found"}, 404)
+                    return
+                window = int(body.get("window_days") or prof.get("thresholds", {}).get("transit_auto_brief_days", 14))
+                summary = auto_draft_upcoming_transit_briefs(prof, ctx.db, window_days=window)
+                self._send_json(summary)
+                return
+
+            if path == "/api/schema/generate":
+                profile_id = str(body.get("profile_id") or "astro-insight")
+                prof = ctx.profiles.get_profile(profile_id) or {}
+                schema_kind = str(body.get("schema_kind") or "article")
+                doc = generate_astrology_json_ld(schema_kind, prof, body)
+                validation = validate_json_ld_payload(doc)
+                self._send_json({"json_ld": doc, "validation": validation})
+                return
+
+            if path == "/api/schema/validate":
+                raw_payload = body.get("json_ld")
+                if raw_payload is None:
+                    self._send_json({"error": "json_ld field is required"}, 400)
+                    return
+                validation = validate_json_ld_payload(raw_payload)
+                self._send_json({"validation": validation})
                 return
 
             if path == "/api/kanban":
@@ -327,7 +423,9 @@ def create_handler(ctx: CompassAppContext) -> type[BaseHTTPRequestHandler]:
             status = str(body.get("status") or "idea")
             notes = body.get("notes")
             try:
-                updated = ctx.db.update_kanban_status(int(m.group(1)), status, str(notes) if notes is not None else None)
+                updated = ctx.db.update_kanban_status(
+                    int(m.group(1)), status, str(notes) if notes is not None else None
+                )
             except ValueError as exc:
                 self._send_json({"error": str(exc)}, 400)
                 return
@@ -358,6 +456,8 @@ def create_handler(ctx: CompassAppContext) -> type[BaseHTTPRequestHandler]:
                 self.send_error(HTTPStatus.NOT_FOUND, "File not found")
                 return
             ctype, _ = mimetypes.guess_type(str(target))
+            if target.suffix == ".js":
+                ctype = "application/javascript; charset=utf-8"
             data = target.read_bytes()
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", ctype or "application/octet-stream")
@@ -371,5 +471,4 @@ def create_handler(ctx: CompassAppContext) -> type[BaseHTTPRequestHandler]:
 def run_server(root_dir: Path, host: str = "127.0.0.1", port: int = 8765) -> ThreadingHTTPServer:
     ctx = CompassAppContext(root_dir)
     handler_cls = create_handler(ctx)
-    server = ThreadingHTTPServer((host, port), handler_cls)
-    return server
+    return ThreadingHTTPServer((host, port), handler_cls)

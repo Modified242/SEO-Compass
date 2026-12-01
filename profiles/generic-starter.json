@@ -8,10 +8,21 @@
   "trends_geo": "",
   "anchor_keyword": "seo tools",
   "article_base_dir": "blog",
+  "theme": "ocean",
   "central_hub_pages": [
     "blog/index.html",
     "sitemap.xml"
   ],
+  "scoring_weights": {
+    "demand": 0.4,
+    "attainability": 0.3,
+    "repo_fit": 0.3
+  },
+  "thresholds": {
+    "min_opportunity_score": 35.0,
+    "duplicate_jaccard_threshold": 0.72,
+    "transit_auto_brief_days": 14
+  },
   "toggles": {
     "trends_enabled": true,
     "serp_peek_enabled": true,

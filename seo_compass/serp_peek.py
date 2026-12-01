@@ -1,25 +1,22 @@
-"""Toggleable Live SERP Top-10 Competitor Peek, Weak-Spot Detector & Article Corpus Extractor.
+"""Async Live SERP Top-10 Competitor Peek, Weak-Spot Detector & Article Corpus Extractor.
 
-Uses clean public search results without ever solving or bypassing anti-bot challenges.
-Identifies forum/indie 'Weak Spots' (Reddit, Quora, Medium, niche blogs) vs media giants,
-and extracts ranking <title>, <h2>/<h3> outlines, bold concepts, and body text samples
-for data-backed in-article topic keyword discovery.
+Architecture:
+- Uses `asyncio` + `AsyncHttpClient` (`aiohttp` with stdlib fallback) for non-blocking I/O.
+- Supports optional Serper.dev (`SERPER_API_KEY`) or Brave Search (`BRAVE_SEARCH_API_KEY`) APIs
+  before gracefully falling back to public DuckDuckGo HTML search.
+- Implements aggressive 72h caching + Stale-While-Error recovery (`allow_stale=True`).
 """
 
 from __future__ import annotations
 
+import asyncio
 import urllib.parse
-import urllib.request
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from html.parser import HTMLParser
 from typing import Any
 
+from .async_http import AsyncHttpClient, run_async
 from .db import CompassDB
-
-USER_AGENT = (
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) "
-    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
-)
+from .env_loader import get_env, get_env_int
 
 FORUM_AND_UGC_DOMAINS = {
     "reddit.com",
@@ -188,16 +185,13 @@ def _extract_domain(url: str) -> str:
         return ""
 
 
-def _fetch_page_corpus(url: str, timeout: float = 3.2) -> dict[str, Any]:
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+async def _fetch_page_corpus_async(http: AsyncHttpClient, url: str) -> dict[str, Any]:
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            ctype = resp.headers.get("Content-Type", "").lower()
-            if "html" not in ctype:
-                return {"headings": [], "bold_terms": [], "body_text": ""}
-            raw = resp.read(240_000).decode("utf-8", errors="replace")
+        resp = await http.get(url, timeout=3.5, max_bytes=240_000)
+        if "html" not in resp.content_type.lower() and "<html" not in resp.text[:400].lower():
+            return {"headings": [], "bold_terms": [], "body_text": ""}
         extractor = _ArticleCorpusExtractor()
-        extractor.feed(raw)
+        extractor.feed(resp.text)
         return {
             "headings": extractor.h2s[:10],
             "bold_terms": extractor.bold_terms[:24],
@@ -207,30 +201,156 @@ def _fetch_page_corpus(url: str, timeout: float = 3.2) -> dict[str, Any]:
         return {"headings": [], "bold_terms": [], "body_text": ""}
 
 
-def inspect_serp_top10(keyword: str, db: CompassDB, fetch_headings: bool = True) -> dict[str, Any]:
-    """Fetch top 10 organic results, classify domain authority vs weak spots, and pull competitor corpus."""
+async def _fetch_organic_candidates_async(
+    http: AsyncHttpClient, clean_kw: str
+) -> tuple[list[dict[str, str]], str]:
+    """Try optional Serper / Brave Search APIs if configured in `.env`, else DuckDuckGo HTML."""
+    serper_key = get_env("SERPER_API_KEY")
+    if serper_key:
+        try:
+            resp = await http.post_json(
+                "https://google.serper.dev/search",
+                headers={"X-API-KEY": serper_key},
+                json_body={"q": clean_kw, "num": 10},
+                timeout=6.0,
+            )
+            organic = resp.json().get("organic") or []
+            rows = [
+                {
+                    "url": str(r.get("link") or ""),
+                    "title": str(r.get("title") or ""),
+                    "snippet": str(r.get("snippet") or ""),
+                }
+                for r in organic
+                if r.get("link") and r.get("title")
+            ]
+            if rows:
+                return rows[:10], "live_serper"
+        except Exception:
+            pass
+
+    brave_key = get_env("BRAVE_SEARCH_API_KEY")
+    if brave_key:
+        try:
+            qs = urllib.parse.urlencode({"q": clean_kw, "count": "10"})
+            resp = await http.get(
+                f"https://api.search.brave.com/res/v1/web/search?{qs}",
+                headers={"X-Subscription-Token": brave_key, "Accept": "application/json"},
+                timeout=6.0,
+            )
+            web_results = resp.json().get("web", {}).get("results") or []
+            rows = [
+                {
+                    "url": str(r.get("url") or ""),
+                    "title": str(r.get("title") or ""),
+                    "snippet": str(r.get("description") or ""),
+                }
+                for r in web_results
+                if r.get("url") and r.get("title")
+            ]
+            if rows:
+                return rows[:10], "live_brave"
+        except Exception:
+            pass
+
+    # Default zero-cost fallback: DuckDuckGo HTML
+    params = urllib.parse.urlencode({"q": clean_kw})
+    resp = await http.get(
+        f"https://html.duckduckgo.com/html/?{params}",
+        headers={"Accept": "text/html,application/xhtml+xml", "Accept-Language": "en-US,en;q=0.9"},
+        timeout=6.5,
+        max_bytes=350_000,
+    )
+    if "anomaly-modal" in resp.text or "bots use DuckDuckGo" in resp.text:
+        return [], "challenge_gated"
+
+    parser = _DDGLiteParser()
+    parser.feed(resp.text)
+    return parser.results[:10], "live"
+
+
+async def inspect_serp_top10_async(
+    keyword: str,
+    db: CompassDB,
+    fetch_headings: bool = True,
+) -> dict[str, Any]:
+    """Non-blocking async SERP Top-10 inspection with aggressive 72h caching & stale recovery."""
     clean_kw = " ".join(keyword.strip().lower().split())
-    cache_key = f"serp:v2:{int(fetch_headings)}:{clean_kw}"
+    cache_key = f"serp:v3:{int(fetch_headings)}:{clean_kw}"
     cached = db.get_cache(cache_key)
-    if cached is not None:
+    if isinstance(cached, dict):
         cached["source_status"] = "cached"
         return cached
 
-    params = urllib.parse.urlencode({"q": clean_kw})
-    url = f"https://html.duckduckgo.com/html/?{params}"
-    req = urllib.request.Request(
-        url,
-        headers={
-            "User-Agent": USER_AGENT,
-            "Accept": "text/html,application/xhtml+xml",
-            "Accept-Language": "en-US,en;q=0.9",
-        },
-    )
-
+    concurrency = get_env_int("SEO_COMPASS_HTTP_CONCURRENCY", 8)
     try:
-        with urllib.request.urlopen(req, timeout=6.5) as resp:
-            html_text = resp.read(350_000).decode("utf-8", errors="replace")
+        async with AsyncHttpClient(concurrency=concurrency, default_timeout=6.5) as http:
+            organic_rows, provider_status = await _fetch_organic_candidates_async(http, clean_kw)
+            if provider_status == "challenge_gated":
+                stale = db.get_cache(cache_key, allow_stale=True)
+                if isinstance(stale, dict):
+                    stale["source_status"] = "stale_cache"
+                    return stale
+                return {
+                    "keyword": clean_kw,
+                    "source_status": "challenge_gated",
+                    "openness_label": "SERP Rate-Limited (Try Later)",
+                    "openness_level": "unknown",
+                    "weak_spot_count": 0,
+                    "niche_count": 0,
+                    "giant_count": 0,
+                    "results": [],
+                }
+
+            top_rows: list[dict[str, Any]] = []
+            weak_spots = 0
+            giants = 0
+            fetch_targets: list[tuple[int, str]] = []
+
+            for idx, item in enumerate(organic_rows[:10]):
+                domain = _extract_domain(item["url"])
+                is_ugc = any(f in domain for f in FORUM_AND_UGC_DOMAINS)
+                is_giant = any(g in domain for g in MEGA_AUTHORITY_DOMAINS)
+                if is_ugc:
+                    tier = "weak_spot_ugc"
+                    weak_spots += 1
+                elif is_giant:
+                    tier = "authority_giant"
+                    giants += 1
+                else:
+                    tier = "niche_site"
+
+                if fetch_headings and len(fetch_targets) < 5 and tier != "weak_spot_ugc":
+                    fetch_targets.append((idx, item["url"]))
+
+                top_rows.append(
+                    {
+                        "position": idx + 1,
+                        "domain": domain,
+                        "title": item["title"],
+                        "url": item["url"],
+                        "snippet": item["snippet"],
+                        "tier": tier,
+                        "headings": [],
+                        "bold_terms": [],
+                        "body_text": "",
+                    }
+                )
+
+            if fetch_targets:
+                corpora = await asyncio.gather(
+                    *(_fetch_page_corpus_async(http, target_url) for _, target_url in fetch_targets)
+                )
+                for (row_idx, _), corpus in zip(fetch_targets, corpora):
+                    top_rows[row_idx]["headings"] = corpus["headings"]
+                    top_rows[row_idx]["bold_terms"] = corpus["bold_terms"]
+                    top_rows[row_idx]["body_text"] = corpus["body_text"]
+
     except Exception as exc:
+        stale = db.get_cache(cache_key, allow_stale=True)
+        if isinstance(stale, dict):
+            stale["source_status"] = "stale_cache"
+            return stale
         return {
             "keyword": clean_kw,
             "source_status": "offline",
@@ -238,69 +358,10 @@ def inspect_serp_top10(keyword: str, db: CompassDB, fetch_headings: bool = True)
             "openness_label": "Unknown (Offline)",
             "openness_level": "unknown",
             "weak_spot_count": 0,
+            "niche_count": 0,
             "giant_count": 0,
             "results": [],
         }
-
-    # Detect if search engine returned an anti-bot / anomaly screen — stop cleanly per guidelines
-    if "anomaly-modal" in html_text or "bots use DuckDuckGo" in html_text:
-        return {
-            "keyword": clean_kw,
-            "source_status": "challenge_gated",
-            "openness_label": "SERP Rate-Limited (Try Later)",
-            "openness_level": "unknown",
-            "weak_spot_count": 0,
-            "giant_count": 0,
-            "results": [],
-        }
-
-    parser = _DDGLiteParser()
-    parser.feed(html_text)
-
-    top_rows: list[dict[str, Any]] = []
-    weak_spots = 0
-    giants = 0
-    fetch_targets: list[tuple[int, str]] = []
-
-    for idx, item in enumerate(parser.results[:10]):
-        domain = _extract_domain(item["url"])
-        is_ugc = any(f in domain for f in FORUM_AND_UGC_DOMAINS)
-        is_giant = any(g in domain for g in MEGA_AUTHORITY_DOMAINS)
-        if is_ugc:
-            tier = "weak_spot_ugc"
-            weak_spots += 1
-        elif is_giant:
-            tier = "authority_giant"
-            giants += 1
-        else:
-            tier = "niche_site"
-
-        if fetch_headings and len(fetch_targets) < 5 and tier != "weak_spot_ugc":
-            fetch_targets.append((idx, item["url"]))
-
-        top_rows.append(
-            {
-                "position": idx + 1,
-                "domain": domain,
-                "title": item["title"],
-                "url": item["url"],
-                "snippet": item["snippet"],
-                "tier": tier,
-                "headings": [],
-                "bold_terms": [],
-                "body_text": "",
-            }
-        )
-
-    if fetch_targets:
-        with ThreadPoolExecutor(max_workers=4) as pool:
-            fmap = {pool.submit(_fetch_page_corpus, target_url): row_idx for row_idx, target_url in fetch_targets}
-            for fut in as_completed(fmap):
-                row_idx = fmap[fut]
-                corpus = fut.result()
-                top_rows[row_idx]["headings"] = corpus["headings"]
-                top_rows[row_idx]["bold_terms"] = corpus["bold_terms"]
-                top_rows[row_idx]["body_text"] = corpus["body_text"]
 
     niche_count = max(0, len(top_rows) - weak_spots - giants)
     if weak_spots >= 2 or (giants <= 2 and niche_count >= 5):
@@ -313,9 +374,9 @@ def inspect_serp_top10(keyword: str, db: CompassDB, fetch_headings: bool = True)
         openness_level = "medium"
         openness_label = f"Moderate SERP ({niche_count} Indie, {weak_spots} UGC, {giants} Giants)"
 
-    payload = {
+    payload: dict[str, Any] = {
         "keyword": clean_kw,
-        "source_status": "live",
+        "source_status": provider_status,
         "openness_level": openness_level,
         "openness_label": openness_label,
         "weak_spot_count": weak_spots,
@@ -324,5 +385,10 @@ def inspect_serp_top10(keyword: str, db: CompassDB, fetch_headings: bool = True)
         "results": top_rows,
     }
     if top_rows:
-        db.set_cache(cache_key, "serp", payload, ttl_seconds=86400)
+        # Aggressive 72h TTL to minimize repeated search engine calls
+        db.set_cache(cache_key, "serp", payload, ttl_seconds=259200)
     return payload
+
+
+def inspect_serp_top10(keyword: str, db: CompassDB, fetch_headings: bool = True) -> dict[str, Any]:
+    return run_async(inspect_serp_top10_async(keyword=keyword, db=db, fetch_headings=fetch_headings))

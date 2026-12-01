@@ -1,0 +1,28 @@
+{
+  "editor.formatOnSave": true,
+  "editor.tabSize": 2,
+  "files.trimTrailingWhitespace": true,
+  "files.insertFinalNewline": true,
+  "[python]": {
+    "editor.tabSize": 4,
+    "editor.defaultFormatter": "charliermarsh.ruff",
+    "editor.codeActionsOnSave": {
+      "source.organizeImports.ruff": "explicit",
+      "source.fixAll.ruff": "explicit"
+    }
+  },
+  "ruff.lineLength": 110,
+  "python.analysis.typeCheckingMode": "strict",
+  "mypy-type-checker.args": ["--strict", "--ignore-missing-imports"],
+  "[javascript]": {
+    "editor.tabSize": 2
+  },
+  "[css]": {
+    "editor.tabSize": 2,
+    "css.lint.unknownProperties": "warning",
+    "css.lint.duplicateProperties": "warning"
+  },
+  "[html]": {
+    "editor.tabSize": 2
+  }
+}

@@ -1,3 +1,3 @@
-"""SEO Compass — Zero-dependency SEO Keyword Research & Content Angle Engine."""
+"""SEO Compass 2.0 — Async SEO Keyword Research, LLM Cascade & Mystical Content Intelligence."""
 
-__version__ = "1.0.0"
+__version__ = "2.0.0"

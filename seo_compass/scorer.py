@@ -339,7 +339,14 @@ def cluster_and_score_keywords(
         fit_score = c["repo_fit"]["fit_score"]
         attain_score = c["attainability_score"]
 
-        opp_score = round(demand_score * 0.40 + attain_score * 0.30 + fit_score * 0.30, 1)
+        weights = profile.get("scoring_weights") or {}
+        w_demand = float(weights.get("demand", 0.40))
+        w_attain = float(weights.get("attainability", 0.30))
+        w_repo = float(weights.get("repo_fit", 0.30))
+
+        opp_score = round(
+            demand_score * w_demand + attain_score * w_attain + fit_score * w_repo, 1
+        )
         if c["repo_fit"]["status"] == "already_covered":
             opp_score = min(opp_score, 28.0)
         elif c["repo_fit"]["status"] == "in_kanban":

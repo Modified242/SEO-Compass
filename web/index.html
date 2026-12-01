@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark" data-profile-theme="mystic">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SEO Compass — Keyword &amp; Content Angle Intelligence</title>
+  <title>SEO Compass 2.0 — Async Keyword, Transit &amp; Mystical Content Intelligence</title>
   <link rel="stylesheet" href="/css/app.css">
 </head>
 <body>
@@ -14,23 +14,26 @@
         <div class="brand-icon" aria-hidden="true">🧭</div>
         <div>
           <div class="brand-title">SEO Compass</div>
-          <div class="brand-sub">Zero-Cost Keyword, Trends &amp; Repo-Angle Engine</div>
+          <div class="brand-sub">Async Keyword, LLM Cascade &amp; Repo-Angle Engine</div>
         </div>
       </div>
 
       <div class="profile-selector-wrap">
         <label for="profileSelect" class="sr-only">Active Project Profile</label>
         <select id="profileSelect" class="select-control" title="Switch Project Profile"></select>
-        <button id="editProfileBtn" class="btn btn-ghost btn-sm" title="Configure or Create Project Profile">⚙ Profile</button>
+        <button id="editProfileBtn" class="btn btn-ghost btn-sm" title="Configure Project Profile">⚙ Profile</button>
       </div>
     </div>
 
     <div class="topbar-right">
-      <button id="repoInspectBtn" class="pill-stat" title="View scanned local HTML pillar pages">
+      <button id="repoInspectBtn" class="pill-stat" title="Inspect Pillar Pages, JSON-LD &amp; Visual Social Audit">
         <span class="dot dot-green" id="repoStatusDot"></span>
         <span id="repoSummaryText">Scanning repo...</span>
       </button>
-      <button id="csvImportBtn" class="btn btn-ghost btn-sm" title="Optional: Enrich with CSV exports from Google Keyword Planner, Ahrefs, or Semrush">📥 Import CSV</button>
+      <button id="oracleMinerBtn" class="btn btn-ghost btn-sm" title="Mine conversational mystical Q&amp;A queries for AI Oracle prompts">🔮 Oracle Miner</button>
+      <button id="csvImportBtn" class="btn btn-ghost btn-sm" title="Import CSV exports from Google Keyword Planner, Ahrefs, or Semrush">📥 CSV</button>
+      <button id="exportD1Btn" class="btn btn-ghost btn-sm" title="Export local database as Cloudflare D1 SQL migration &amp; data dump">☁️ D1 Export</button>
+      <button id="themeToggleBtn" class="btn btn-ghost btn-sm" title="Toggle Dark / Light Theme">🌓 Theme</button>
     </div>
   </header>
 
@@ -57,13 +60,13 @@
         <span class="toggle-text">📋 Kanban Tracker</span>
       </label>
 
-      <label class="toggle-chip" title="Pure-math Ephemeris Radar: upcoming New Moons, Full Moons &amp; Zodiac Season Ingresses">
+      <label class="toggle-chip" title="Ephemeris Radar: upcoming New Moons, Full Moons, Ingresses &amp; Mercury Stations">
         <input type="checkbox" id="toggleAstro" checked>
         <span class="toggle-slider"></span>
         <span class="toggle-text">🌙 Astro Celestial Radar</span>
       </label>
 
-      <label class="toggle-chip toggle-highlight" title="Pillar-Safe Rule: hide topics already covered by existing HTML pages or Kanban cards so every suggestion is a fresh article">
+      <label class="toggle-chip toggle-highlight" title="Pillar-Safe Rule: hide topics already covered by existing HTML pages or Kanban cards">
         <input type="checkbox" id="toggleHideCovered" checked>
         <span class="toggle-slider"></span>
         <span class="toggle-text">🛡️ Hide Covered Duplicates</span>
@@ -72,13 +75,14 @@
   </section>
 
   <main class="container">
-    <!-- Toggleable Astro Celestial Event Radar -->
+    <!-- Toggleable Astro Celestial Event Radar + Transit Auto-Brief Automation -->
     <section id="astroRadarSection" class="panel radar-panel hidden">
       <div class="panel-header">
         <div>
           <h2 class="panel-title">🌙 Celestial Event Radar <span class="badge badge-amber">Next 75 Days (UTC)</span></h2>
-          <p class="panel-desc">Exact astronomical New Moons, Full Moons &amp; Season Ingresses—click any event to research keywords <strong>before</strong> traffic peaks.</p>
+          <p class="panel-desc">Upcoming New Moons, Full Moons, Zodiac Ingresses &amp; Mercury Stations—click any event to research or auto-draft briefs days in advance.</p>
         </div>
+        <button id="autoTransitBriefsBtn" class="btn btn-secondary btn-sm" title="Automatically generate &amp; queue Content Briefs into Kanban for upcoming transits within lead window">⚡ Auto-Draft Upcoming Transit Briefs</button>
       </div>
       <div id="astroRadarGrid" class="radar-grid"></div>
     </section>
@@ -95,7 +99,7 @@
             autocomplete="off"
           >
         </div>
-        <label class="deep-check" title="Query all 26 A–Z alphabet completions per seed (slower, ~2x more long-tail variants)">
+        <label class="deep-check" title="Query all 26 A–Z alphabet completions per seed">
           <input type="checkbox" id="deepModeCheck">
           <span>Deep A–Z</span>
         </label>
@@ -103,13 +107,11 @@
         <button id="smartDiscoverBtn" class="btn btn-secondary" title="Scan your local repo &amp; upcoming calendar to auto-generate missing topic seeds">✨ Auto-Find Repo Gaps</button>
       </div>
 
-      <!-- Auto-Discovery Seed Suggestions Drawer -->
       <div id="smartSeedsBar" class="smart-seeds-bar hidden">
         <span class="smart-seeds-title">Suggested Unwritten Seeds:</span>
         <div id="smartSeedsList" class="chips-wrap"></div>
       </div>
 
-      <!-- Recent Search History -->
       <div id="historyBar" class="history-bar hidden">
         <span class="history-label">Recent Runs:</span>
         <div id="historyChips" class="chips-wrap"></div>
@@ -120,13 +122,13 @@
     <section id="recommendationsSection" class="panel recommender-panel hidden">
       <div class="panel-header">
         <div>
-          <h2 class="panel-title">🎯 Data-Backed Keyword Recommendations <span class="badge badge-green" id="recEvaluatedBadge">0 Queries Analyzed</span></h2>
-          <p class="panel-desc">Automatically selected winning keywords for your searched topic—backed by Chrome Suggest relevance percentiles, dropdown slot rank, Anchor Trends, and Repo Synergy.</p>
+          <h2 class="panel-title">🎯 Data-Backed Article Picks <span class="badge badge-green" id="recEvaluatedBadge">0 Queries Analyzed</span></h2>
+          <p class="panel-desc">Winning article angles backed by Chrome Suggest percentiles, dropdown slot rank, Anchor Trends, and Repo Synergy.</p>
         </div>
       </div>
       <div id="topPicksGrid" class="rec-cards-grid"></div>
       <div id="modifierRadarBar" class="modifier-radar-bar hidden">
-        <div class="modifier-radar-title">🔬 High-Signal Sub-Topic Modifiers Found Inside This Search <span style="font-weight:400; color:#94a3b8;">(click any modifier to drill deeper):</span></div>
+        <div class="modifier-radar-title">🔬 High-Signal Sub-Topic Modifiers Found Inside This Search:</div>
         <div id="modifierRadarChips" class="chips-wrap"></div>
       </div>
     </section>
@@ -159,7 +161,7 @@
               <th style="width: 195px;">Demand &amp; Trend</th>
               <th style="width: 165px;">Intent &amp; Angle</th>
               <th style="width: 220px;">Pillar-Safe Repo Fit</th>
-              <th style="width: 215px; text-align: right;">Actions</th>
+              <th style="width: 230px; text-align: right;">Actions</th>
             </tr>
           </thead>
           <tbody id="clustersTableBody"></tbody>
@@ -172,7 +174,7 @@
       <div class="panel-header">
         <div>
           <h2 class="panel-title">📋 Editorial Kanban Tracker <span class="badge badge-cyan" id="kanbanCountBadge">0 Articles</span></h2>
-          <p class="panel-desc">Track planned &amp; published spin-offs. Every card here automatically activates the <strong>Duplicate Angle Shield</strong> so you never plan the same article twice.</p>
+          <p class="panel-desc">Track planned &amp; auto-drafted transit briefs. Every card here activates the <strong>Duplicate Angle Shield</strong>.</p>
         </div>
       </div>
       <div class="kanban-grid">
@@ -214,17 +216,16 @@
             <button id="copyBriefBtn" class="btn btn-secondary btn-sm">📋 Copy Full Markdown Brief</button>
             <button id="downloadBriefBtn" class="btn btn-ghost btn-sm">⬇ Download .md</button>
             <button id="briefAddToKanbanBtn" class="btn btn-ghost btn-sm">📌 Save to Kanban (Planned)</button>
-            <button id="briefRunTrendsBtn" class="btn btn-ghost btn-sm" title="Compare these in-article sub-keywords against the primary keyword on Google Trends">📈 + Trends Share</button>
+            <button id="briefRunTrendsBtn" class="btn btn-ghost btn-sm">📈 + Trends Share</button>
           </div>
 
           <div class="brief-meta-cards" id="briefMetaCards"></div>
 
-          <!-- Interactive Data-Backed In-Article Keyword Recommender -->
           <div id="briefArticleKwPanel" class="brief-kw-panel">
             <div class="brief-kw-header">
               <div>
                 <div class="brief-kw-title">🎯 Recommended Keywords *Inside* This Article <span class="badge badge-green" id="briefKwCountBadge">0 Selected</span></div>
-                <div class="brief-kw-sub" id="briefKwTelemetry">True subtopics, semantic entities &amp; reader questions mined for this topic (toggle any item to update the Brief &amp; Prompt live).</div>
+                <div class="brief-kw-sub" id="briefKwTelemetry">True subtopics, semantic entities &amp; reader questions mined for this topic.</div>
               </div>
               <div class="brief-custom-kw-bar">
                 <input type="text" id="customBriefKwInput" class="input-sm" placeholder="Add custom in-topic keyword...">
@@ -239,9 +240,9 @@
             <div id="briefKwBuckets" class="brief-kw-buckets"></div>
           </div>
 
-          <label class="field-label" style="margin-top: 14px;">Ready-to-Paste Antigravity Prompt (Auto-synced with selected keywords)</label>
+          <label class="field-label mt-xs">Ready-to-Paste Antigravity Prompt (Auto-synced with selected keywords)</label>
           <textarea id="briefPromptBox" class="code-box" rows="5" readonly></textarea>
-          <label class="field-label" style="margin-top: 14px;">Complete Markdown Content Brief</label>
+          <label class="field-label mt-xs">Complete Markdown Content Brief (Includes Validated JSON-LD)</label>
           <textarea id="briefMarkdownBox" class="code-box" rows="14" readonly></textarea>
         </div>
       </div>
@@ -259,14 +260,32 @@
     </div>
   </div>
 
-  <!-- Modal: Scanned Repo Pillar Pages -->
+  <!-- Modal: Scanned Repo Pillar Pages & Visual Platform Social Audit -->
   <div id="repoModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-    <div class="modal-card modal-lg">
+    <div class="modal-card modal-xl">
       <div class="modal-header">
-        <h3>🛡️ Protected Local Pillar Pages &amp; Angle Fingerprints</h3>
+        <h3>🛡️ Protected Repo Pages, JSON-LD &amp; Visual Social Audit (X / IG / Pinterest)</h3>
         <button class="modal-close" data-close="repoModal">&times;</button>
       </div>
       <div class="modal-body" id="repoModalBody"></div>
+    </div>
+  </div>
+
+  <!-- Modal: AI Oracle Q&A Miner -->
+  <div id="oracleModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3>🔮 AI Oracle Conversational Q&amp;A Miner</h3>
+        <button class="modal-close" data-close="oracleModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="panel-desc mb-sm">Extract long-tail mystical &amp; divination questions to continuously ground Astro Insight's Seer's Sphere AI Oracle prompt.</p>
+        <div class="flex-gap-sm mb-sm">
+          <input type="text" id="oracleTopicInput" class="input-control" value="temperance tarot" placeholder="e.g. temperance tarot, 444 angel number, saturn return">
+          <button id="runOracleBtn" class="btn btn-primary">🔮 Mine Oracle Queries</button>
+        </div>
+        <div id="oracleResultsWrap"></div>
+      </div>
     </div>
   </div>
 
@@ -281,19 +300,19 @@
         <div class="form-grid">
           <div>
             <label class="field-label">Project Name</label>
-            <input type="text" id="profName" class="input-control" placeholder="e.g. Astro Insight">
+            <input type="text" id="profName" class="input-control">
           </div>
           <div>
             <label class="field-label">Profile ID (slug)</label>
-            <input type="text" id="profId" class="input-control" placeholder="e.g. astro-insight">
+            <input type="text" id="profId" class="input-control">
           </div>
           <div>
             <label class="field-label">Canonical Domain</label>
-            <input type="text" id="profDomain" class="input-control" placeholder="https://astroinsight.space">
+            <input type="text" id="profDomain" class="input-control">
           </div>
           <div>
             <label class="field-label">Local HTML Repo Path</label>
-            <input type="text" id="profRepoPath" class="input-control" placeholder="/Users/you/project">
+            <input type="text" id="profRepoPath" class="input-control">
           </div>
           <div>
             <label class="field-label">Language (`hl`)</label>
@@ -301,18 +320,25 @@
           </div>
           <div>
             <label class="field-label">Country (`gl`) &amp; Trends Geo</label>
-            <div style="display:flex; gap:8px;">
-              <input type="text" id="profCountry" class="input-control" placeholder="us" title="Autocomplete country (e.g. us, gb)">
-              <input type="text" id="profTrendsGeo" class="input-control" placeholder="Empty = Worldwide" title="Google Trends Geo (leave blank for Worldwide)">
+            <div class="flex-gap-sm">
+              <input type="text" id="profCountry" class="input-control" placeholder="us">
+              <input type="text" id="profTrendsGeo" class="input-control" placeholder="Empty = Global">
             </div>
           </div>
           <div>
             <label class="field-label">Google Trends Anchor Keyword</label>
-            <input type="text" id="profAnchor" class="input-control" placeholder="daily horoscope">
+            <input type="text" id="profAnchor" class="input-control">
           </div>
           <div>
             <label class="field-label">Articles Base Directory</label>
-            <input type="text" id="profBaseDir" class="input-control" placeholder="articles">
+            <input type="text" id="profBaseDir" class="input-control">
+          </div>
+          <div>
+            <label class="field-label">Accent Palette</label>
+            <select id="profTheme" class="input-control">
+              <option value="mystic">Mystic Amber &amp; Gold</option>
+              <option value="ocean">Ocean Cyan</option>
+            </select>
           </div>
         </div>
         <div class="modal-footer-btns">
@@ -327,15 +353,13 @@
   <div id="csvModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal-card">
       <div class="modal-header">
-        <h3>📥 Import External Keyword CSV (Optional)</h3>
+        <h3>📥 Import External Keyword CSV</h3>
         <button class="modal-close" data-close="csvModal">&times;</button>
       </div>
       <div class="modal-body">
-        <p class="panel-desc" style="margin-bottom: 10px;">
-          Paste or upload any CSV/TSV export from <strong>Google Keyword Planner</strong>, <strong>Ahrefs</strong>, or <strong>Semrush</strong> to enrich matching clusters with exact search volume, KD, and CPC.
-        </p>
-        <input type="file" id="csvFileInput" accept=".csv,.tsv,.txt" style="margin-bottom: 10px;">
-        <textarea id="csvTextInput" class="code-box" rows="8" placeholder="Keyword,Search Volume,Keyword Difficulty,CPC&#10;sagittarius tarot card,5400,18,0.45"></textarea>
+        <p class="panel-desc mb-sm">Upload or paste CSV/TSV exports from Google Keyword Planner, Ahrefs, or Semrush.</p>
+        <input type="file" id="csvFileInput" accept=".csv,.tsv,.txt" class="mb-sm">
+        <textarea id="csvTextInput" class="code-box" rows="8" placeholder="Keyword,Search Volume,Keyword Difficulty,CPC"></textarea>
         <div class="modal-footer-btns">
           <button id="runCsvImportBtn" class="btn btn-primary">Import Metrics</button>
         </div>
@@ -343,11 +367,11 @@
     </div>
   </div>
 
-  <!-- Modal: Cluster Keyword Data Recommender -->
+  <!-- Modal: Cluster Phrasing Variants -->
   <div id="kwRecommenderModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal-card modal-lg">
       <div class="modal-header">
-        <h3 id="kwRecModalTitle">📊 Recommended Keywords &amp; Data Proof</h3>
+        <h3 id="kwRecModalTitle">📊 Cluster Phrasing Variants</h3>
         <button class="modal-close" data-close="kwRecommenderModal">&times;</button>
       </div>
       <div class="modal-body" id="kwRecModalBody"></div>
@@ -356,6 +380,6 @@
 
   <div id="toastContainer" class="toast-container"></div>
 
-  <script src="/js/app.js"></script>
+  <script type="module" src="/js/app.js"></script>
 </body>
 </html>

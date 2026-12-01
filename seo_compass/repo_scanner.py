@@ -1,20 +1,22 @@
-"""Local HTML Repository Scanner & Angle-Fingerprint Duplicate Shield.
-
-Follows the Pillar-Safe Editorial Rule:
-- Existing finished articles are treated as untouchable pillar pages (never rewritten).
-- Candidate clusters with the SAME [Entity + Angle + Timeframe] fingerprint as an existing
-  page (or Kanban item) are flagged as 'already_covered' so duplicate articles are never written.
-- Candidate clusters sharing an Entity with an existing pillar page but bringing a NEW Angle
-  are rewarded as 'fresh_spinoff' and automatically receive upward internal-link targets.
-"""
+"""Async Local HTML Repository Scanner, Angle-Fingerprint Duplicate Shield,
+and Visual Platform Social Metadata & Image Aspect-Ratio Auditor."""
 
 from __future__ import annotations
 
+import asyncio
 import re
+import struct
+import urllib.parse
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 
+from .async_http import run_async
+
+try:
+    from PIL import Image as _PILImage  # type: ignore[import-not-found]
+except ImportError:
+    _PILImage = None
 
 STOPWORDS = {
     "a", "an", "and", "are", "as", "at", "be", "by", "can", "do", "does", "for",
@@ -25,7 +27,6 @@ STOPWORDS = {
     "deep", "dive", "explore",
 }
 
-# Known astrology & general content entities for high-precision angle fingerprinting
 ZODIAC_SIGNS = {
     "aries", "taurus", "gemini", "cancer", "leo", "virgo",
     "libra", "scorpio", "sagittarius", "capricorn", "aquarius", "pisces",
@@ -38,7 +39,6 @@ PLANETS = {
 
 ELEMENTS = {"fire", "earth", "air", "water"}
 
-# Distinct editorial angles so e.g. 'sagittarius traits' != 'sagittarius tarot card' != 'new moon in sagittarius'
 ANGLE_TAXONOMY: list[tuple[str, set[str]]] = [
     ("lunar_event", {"new moon", "full moon", "eclipse", "blood moon", "supermoon", "lunation"}),
     ("tarot", {"tarot", "arcana", "temperance", "spread", "spreads", "wands", "cups", "swords", "pentacles", "card", "cards"}),
@@ -53,6 +53,9 @@ ANGLE_TAXONOMY: list[tuple[str, set[str]]] = [
     ("comparison", {"vs", "versus", "difference between", "compared"}),
     ("checklist_howto", {"checklist", "tutorial", "step by step", "for beginners", "beginner", "beginners"}),
 ]
+
+SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", "dist", "build", "css", "js", "icon", "image", "images"}
+UTILITY_FILENAMES = {"privacy.html", "terms.html", "support.html", "helpcenter.html", "404.html"}
 
 
 def extract_timeframe(text: str) -> str:
@@ -96,7 +99,6 @@ def extract_entities(text: str) -> list[str]:
         if sign in token_set:
             entities.append(sign)
     for planet in sorted(PLANETS):
-        # Avoid treating 'sun' / 'moon' as standalone planet pillar when query is 'sun vs rising' or 'new moon'
         if planet in token_set:
             if planet in {"sun", "moon"} and any(
                 p in low for p in ("new moon", "full moon", "sun or rising", "sun vs rising", "sun moon")
@@ -110,7 +112,6 @@ def extract_entities(text: str) -> list[str]:
     if entities:
         return entities
 
-    # Generic fallback for non-astrology projects: top meaningful content words
     generic = [
         t for t in tokens
         if t not in STOPWORDS
@@ -125,7 +126,6 @@ def extract_entities(text: str) -> list[str]:
 
 
 def compute_angle_fingerprint(text: str) -> dict[str, Any]:
-    """Compute 3-part fingerprint: [Entities] + [Angle] + [Timeframe]."""
     entities = extract_entities(text)
     angle = classify_angle(text)
     timeframe = extract_timeframe(text)
@@ -140,7 +140,7 @@ def compute_angle_fingerprint(text: str) -> dict[str, Any]:
 
 
 class _HTMLPageParser(HTMLParser):
-    """Lightweight stdlib HTML parser extracting SEO metadata, headings, and internal links."""
+    """Extracts SEO tags, OpenGraph/Twitter social tags, JSON-LD blocks, headings, and internal links."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -149,12 +149,17 @@ class _HTMLPageParser(HTMLParser):
         self.h2_parts: list[str] = []
         self.meta_description: str = ""
         self.canonical: str = ""
+        self.og_tags: dict[str, str] = {}
+        self.twitter_tags: dict[str, str] = {}
+        self.json_ld_blocks: list[str] = []
         self.links: list[dict[str, str]] = []
 
         self._in_title = False
         self._in_h1 = False
         self._in_h2 = False
+        self._in_json_ld = False
         self._current_h2: list[str] = []
+        self._current_ld: list[str] = []
         self._in_a = False
         self._current_href = ""
         self._current_a_text: list[str] = []
@@ -171,12 +176,23 @@ class _HTMLPageParser(HTMLParser):
             self._current_h2 = []
         elif t == "meta":
             name = attr_map.get("name", "").lower()
+            prop = attr_map.get("property", "").lower()
+            content = attr_map.get("content", "").strip()
             if name == "description" and not self.meta_description:
-                self.meta_description = attr_map.get("content", "").strip()
+                self.meta_description = content
+            if prop.startswith("og:") and content:
+                self.og_tags[prop] = content
+            if (name.startswith("twitter:") or prop.startswith("twitter:")) and content:
+                key = name if name.startswith("twitter:") else prop
+                self.twitter_tags[key] = content
         elif t == "link":
             rel = attr_map.get("rel", "").lower()
             if "canonical" in rel and not self.canonical:
                 self.canonical = attr_map.get("href", "").strip()
+        elif t == "script":
+            if attr_map.get("type", "").lower() == "application/ld+json":
+                self._in_json_ld = True
+                self._current_ld = []
         elif t == "a":
             href = attr_map.get("href", "").strip()
             if href and not href.startswith(("http://", "https://", "mailto:", "tel:", "javascript:", "#")):
@@ -195,6 +211,11 @@ class _HTMLPageParser(HTMLParser):
             h2_txt = " ".join("".join(self._current_h2).split())
             if h2_txt:
                 self.h2_parts.append(h2_txt)
+        elif t == "script" and self._in_json_ld:
+            self._in_json_ld = False
+            raw_ld = "".join(self._current_ld).strip()
+            if raw_ld:
+                self.json_ld_blocks.append(raw_ld)
         elif t == "a" and self._in_a:
             self._in_a = False
             anchor = " ".join("".join(self._current_a_text).split())
@@ -207,16 +228,125 @@ class _HTMLPageParser(HTMLParser):
             self.h1_parts.append(data)
         if self._in_h2:
             self._current_h2.append(data)
+        if self._in_json_ld:
+            self._current_ld.append(data)
         if self._in_a:
             self._current_a_text.append(data)
 
 
-SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", "dist", "build", "css", "js", "icon", "image", "images"}
-UTILITY_FILENAMES = {"privacy.html", "terms.html", "support.html", "helpcenter.html", "404.html"}
+# ---------------- Visual Platform Image & Social Auditor ----------------
 
+def read_image_dimensions(img_path: Path) -> tuple[int, int] | None:
+    """Read pixel `(width, height)` via Pillow or fast pure-Python PNG/JPEG/GIF/WebP header parsing."""
+    if not img_path.is_file():
+        return None
+    if _PILImage is not None:
+        try:
+            with _PILImage.open(img_path) as im:
+                return int(im.width), int(im.height)
+        except Exception:
+            pass
+
+    try:
+        head = img_path.read_bytes()[:64]
+    except OSError:
+        return None
+
+    # PNG
+    if len(head) >= 24 and head[:8] == b"\x89PNG\r\n\x1a\n" and head[12:16] == b"IHDR":
+        w, h = struct.unpack(">II", head[16:24])
+        return int(w), int(h)
+    # GIF
+    if len(head) >= 10 and head[:6] in (b"GIF87a", b"GIF89a"):
+        w, h = struct.unpack("<HH", head[6:10])
+        return int(w), int(h)
+    # WebP (VP8X / VP8 / VP8L)
+    if len(head) >= 30 and head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        chunk = head[12:16]
+        if chunk == b"VP8X" and len(head) >= 30:
+            w = 1 + int.from_bytes(head[24:27], "little")
+            h = 1 + int.from_bytes(head[27:30], "little")
+            return w, h
+        if chunk == b"VP8L" and len(head) >= 25:
+            bits = struct.unpack("<I", head[21:25])[0]
+            w = (bits & 0x3FFF) + 1
+            h = ((bits >> 14) & 0x3FFF) + 1
+            return w, h
+    return None
+
+
+def audit_social_metadata(
+    og_tags: dict[str, str],
+    twitter_tags: dict[str, str],
+    repo_root: Path | None = None,
+) -> dict[str, Any]:
+    """Validate OpenGraph, Twitter/X Cards, and image aspect ratios for X, Instagram, and Pinterest."""
+    issues: list[str] = []
+    score = 100
+
+    for req_og in ("og:title", "og:description", "og:image", "og:url"):
+        if not og_tags.get(req_og):
+            issues.append(f"Missing {req_og}")
+            score -= 15
+
+    t_card = twitter_tags.get("twitter:card", "")
+    if not t_card:
+        issues.append("Missing twitter:card (use 'summary_large_image' for Tarot/Chart visuals)")
+        score -= 12
+    elif t_card != "summary_large_image":
+        issues.append(f"twitter:card is '{t_card}' ('summary_large_image' drives higher visual CTR)")
+        score -= 6
+
+    if not twitter_tags.get("twitter:image") and not og_tags.get("og:image"):
+        issues.append("Missing twitter:image")
+        score -= 12
+
+    img_url = og_tags.get("og:image") or twitter_tags.get("twitter:image") or ""
+    dimensions: tuple[int, int] | None = None
+    if img_url and repo_root is not None:
+        parsed = urllib.parse.urlparse(img_url)
+        rel_img = parsed.path.lstrip("/")
+        if rel_img:
+            candidate_file = repo_root / rel_img
+            dimensions = read_image_dimensions(candidate_file)
+
+    aspect_label = "Unverified (remote/missing file)"
+    platform_fit = {
+        "x_opengraph_191_1": "unknown",
+        "instagram_4_5_or_1_1": "unknown",
+        "pinterest_2_3_vertical": "unknown",
+    }
+
+    if dimensions:
+        w, h = dimensions
+        ratio = w / max(1, h)
+        aspect_label = f"{w}x{h} ({ratio:.2f}:1)"
+        if w < 600 or h < 315:
+            issues.append(f"Social image resolution too small ({w}x{h}; aim for >=1200px wide)")
+            score -= 10
+
+        # 1. X / OpenGraph standard landscape ~ 1.91:1 (1.70 - 2.05)
+        platform_fit["x_opengraph_191_1"] = "optimal" if 1.70 <= ratio <= 2.05 else "cropped"
+        # 2. Instagram feed square (1:1) or portrait (4:5 = 0.80)
+        platform_fit["instagram_4_5_or_1_1"] = "optimal" if 0.78 <= ratio <= 1.05 else "needs_resize"
+        # 3. Pinterest vertical pin for Tarot/Natal Charts (2:3 = 0.66)
+        platform_fit["pinterest_2_3_vertical"] = "optimal" if 0.60 <= ratio <= 0.72 else "suboptimal_for_pins"
+
+    return {
+        "social_score": max(0, score),
+        "og_present": bool(og_tags.get("og:title") and og_tags.get("og:image")),
+        "twitter_card": t_card or "missing",
+        "image_url": img_url,
+        "image_dimensions": list(dimensions) if dimensions else None,
+        "aspect_ratio_label": aspect_label,
+        "platform_fit": platform_fit,
+        "issues": issues,
+    }
+
+
+# ---------------- Async Repository Scanner ----------------
 
 def _resolve_repo_path(repo_path_str: str) -> Path | None:
-    """Resolve absolute or project-relative repo paths (with colleague-friendly sibling fallbacks)."""
     raw = repo_path_str.strip()
     if not raw:
         return None
@@ -224,7 +354,6 @@ def _resolve_repo_path(repo_path_str: str) -> Path | None:
     candidates = [Path(raw).expanduser()]
     if not Path(raw).is_absolute():
         candidates.insert(0, (project_root / raw).resolve())
-    # Colleague-friendly fallback if Astro-Insight was cloned under its GitHub repo name
     if "astro-insight" in raw.lower():
         candidates.append((project_root.parent / "Astro-Insight").resolve())
         candidates.append((project_root.parent / "Astro-insight-test-rendszer").resolve())
@@ -233,19 +362,55 @@ def _resolve_repo_path(repo_path_str: str) -> Path | None:
             if c.exists() and c.is_dir():
                 return c
         except OSError:
-            # Even if directory stat is restricted, keep candidate for index_inferred fallback
             return c
     return candidates[0]
 
 
-def scan_repository(repo_path_str: str) -> dict[str, Any]:
-    """Scan local HTML files (or infer directory links from index.html if sandbox-restricted)."""
+def _parse_single_html_file(html_file: Path, rel_path: str, repo_root: Path | None = None) -> dict[str, Any] | None:
+    try:
+        raw = html_file.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    parser = _HTMLPageParser()
+    parser.feed(raw)
+
+    title = " ".join("".join(parser.title_parts).split())
+    clean_title = re.split(r"\s*[|–—-]\s*Astro Insight", title, flags=re.IGNORECASE)[0].strip()
+    h1 = " ".join("".join(parser.h1_parts).split())
+    stem_words = Path(rel_path).stem.replace("-", " ")
+
+    basis = f"{stem_words} {clean_title or h1}"
+    fp = compute_angle_fingerprint(basis)
+    social = audit_social_metadata(parser.og_tags, parser.twitter_tags, repo_root=repo_root)
+
+    return {
+        "rel_path": rel_path,
+        "url_path": "/" if rel_path == "index.html" else "/" + rel_path,
+        "title": title or stem_words.title(),
+        "meta_description": parser.meta_description,
+        "canonical": parser.canonical,
+        "h1": h1,
+        "h2s": parser.h2_parts[:12],
+        "json_ld_count": len(parser.json_ld_blocks),
+        "social_audit": social,
+        "is_pillar": rel_path.startswith("articles/") or rel_path.startswith("blog/"),
+        "entities": fp["entities"],
+        "angle": fp["angle"],
+        "timeframe": fp["timeframe"],
+        "fingerprint": fp["fingerprint"],
+        "internal_links": parser.links,
+    }
+
+
+async def scan_repository_async(repo_path_str: str) -> dict[str, Any]:
+    """Non-blocking async scan of all local HTML files + Visual Platform Social Audit."""
     if not repo_path_str.strip():
         return {
             "accessible": False,
             "mode": "unconfigured",
             "repo_path": "",
             "page_count": 0,
+            "avg_social_score": 0,
             "pages": [],
             "fingerprints": {},
         }
@@ -257,6 +422,7 @@ def scan_repository(repo_path_str: str) -> dict[str, Any]:
             "mode": "unconfigured",
             "repo_path": repo_path_str,
             "page_count": 0,
+            "avg_social_score": 0,
             "pages": [],
             "fingerprints": {},
         }
@@ -270,6 +436,8 @@ def scan_repository(repo_path_str: str) -> dict[str, Any]:
             for p in repo_path.rglob("*.html"):
                 if any(part in SKIP_DIRS for part in p.parts):
                     continue
+                if p.name.lower() in UTILITY_FILENAMES:
+                    continue
                 html_files.append(p)
         else:
             return {
@@ -277,25 +445,31 @@ def scan_repository(repo_path_str: str) -> dict[str, Any]:
                 "mode": "missing_path",
                 "repo_path": resolved_str,
                 "page_count": 0,
+                "avg_social_score": 0,
                 "pages": [],
                 "fingerprints": {},
             }
 
-        for html_file in sorted(html_files):
-            rel_path = html_file.relative_to(repo_path).as_posix()
-            if html_file.name.lower() in UTILITY_FILENAMES:
-                continue
-            page_info = _parse_single_html_file(html_file, rel_path)
-            if page_info:
-                pages.append(page_info)
+        sorted_files = sorted(html_files)
+        parsed_list = await asyncio.gather(
+            *(
+                asyncio.to_thread(
+                    _parse_single_html_file,
+                    f,
+                    f.relative_to(repo_path).as_posix(),
+                    repo_path,
+                )
+                for f in sorted_files
+            )
+        )
+        pages = [p for p in parsed_list if p is not None]
 
     except PermissionError:
-        # Graceful fallback if OS sandbox restricts directory listing: try reading index.html directly
         mode = "index_inferred"
         index_file = repo_path / "index.html"
         try:
             if index_file.exists():
-                root_info = _parse_single_html_file(index_file, "index.html")
+                root_info = await asyncio.to_thread(_parse_single_html_file, index_file, "index.html", repo_path)
                 if root_info:
                     pages.append(root_info)
                     seen_hrefs = {"index.html"}
@@ -315,8 +489,11 @@ def scan_repository(repo_path_str: str) -> dict[str, Any]:
                                     "url_path": "/" + href,
                                     "title": anchor_txt or stem_txt.title(),
                                     "meta_description": "",
+                                    "canonical": "",
                                     "h1": anchor_txt or stem_txt.title(),
                                     "h2s": [],
+                                    "json_ld_count": 0,
+                                    "social_audit": audit_social_metadata({}, {}),
                                     "is_pillar": href.startswith("articles/"),
                                     "entities": fp["entities"],
                                     "angle": fp["angle"],
@@ -331,57 +508,33 @@ def scan_repository(repo_path_str: str) -> dict[str, Any]:
                 "mode": "permission_denied",
                 "repo_path": resolved_str,
                 "page_count": 0,
+                "avg_social_score": 0,
                 "pages": [],
                 "fingerprints": {},
             }
 
     fp_map: dict[str, dict[str, Any]] = {}
+    social_scores: list[int] = []
     for p in pages:
         if p["rel_path"] not in {"index.html", "pages/articles.html", "pages/games.html", "pages/about.html"}:
             fp_map[p["fingerprint"]] = p
+        social_scores.append(int(p.get("social_audit", {}).get("social_score", 0)))
+
+    avg_social = int(round(sum(social_scores) / len(social_scores))) if social_scores else 0
 
     return {
         "accessible": len(pages) > 0,
         "mode": mode,
         "repo_path": resolved_str,
         "page_count": len(pages),
+        "avg_social_score": avg_social,
         "pages": pages,
         "fingerprints": fp_map,
     }
 
 
-def _parse_single_html_file(html_file: Path, rel_path: str) -> dict[str, Any] | None:
-    try:
-        raw = html_file.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return None
-    parser = _HTMLPageParser()
-    parser.feed(raw)
-
-    title = " ".join("".join(parser.title_parts).split())
-    # Strip trailing site brand after | or -
-    clean_title = re.split(r"\s*[|–—-]\s*Astro Insight", title, flags=re.IGNORECASE)[0].strip()
-    h1 = " ".join("".join(parser.h1_parts).split())
-    stem_words = Path(rel_path).stem.replace("-", " ")
-
-    # Build fingerprint primarily from URL stem + clean title so e.g. articles/zodiac/sagittarius.html -> sagittarius::core_pillar_traits::evergreen
-    basis = f"{stem_words} {clean_title or h1}"
-    fp = compute_angle_fingerprint(basis)
-
-    return {
-        "rel_path": rel_path,
-        "url_path": "/" if rel_path == "index.html" else "/" + rel_path,
-        "title": title or stem_words.title(),
-        "meta_description": parser.meta_description,
-        "h1": h1,
-        "h2s": parser.h2_parts[:12],
-        "is_pillar": rel_path.startswith("articles/") or rel_path.startswith("blog/"),
-        "entities": fp["entities"],
-        "angle": fp["angle"],
-        "timeframe": fp["timeframe"],
-        "fingerprint": fp["fingerprint"],
-        "internal_links": parser.links,
-    }
+def scan_repository(repo_path_str: str) -> dict[str, Any]:
+    return run_async(scan_repository_async(repo_path_str))
 
 
 def evaluate_repo_fit(
@@ -390,7 +543,7 @@ def evaluate_repo_fit(
     kanban_items: list[dict[str, Any]],
     profile: dict[str, Any],
 ) -> dict[str, Any]:
-    """Check candidate against existing HTML pages & Kanban board without modifying pillar pages."""
+    """Check candidate against existing HTML pages & Kanban board using profile thresholds."""
     cand_fp = compute_angle_fingerprint(candidate_keyword)
     cand_entities = set(cand_fp["entities"])
     cand_angle = cand_fp["angle"]
@@ -400,7 +553,10 @@ def evaluate_repo_fit(
         if len(t) > 2 and t not in STOPWORDS
     }
 
-    # 1. Check existing repo pages for duplicate angle vs pillar synergy
+    jaccard_threshold = float(
+        profile.get("thresholds", {}).get("duplicate_jaccard_threshold", 0.72)
+    )
+
     matched_duplicate_page: dict[str, Any] | None = None
     related_pillars: list[dict[str, str]] = []
 
@@ -417,17 +573,15 @@ def evaluate_repo_fit(
             if len(t) > 2 and t not in STOPWORDS
         }
 
-        # Exact fingerprint match OR very high token overlap on same angle
         if page["fingerprint"] == cand_fp["fingerprint"] and cand_entities != {"general"}:
             matched_duplicate_page = page
             break
         if cand_tokens and page_tokens:
             jaccard = len(cand_tokens & page_tokens) / len(cand_tokens | page_tokens)
-            if jaccard >= 0.72 and page_angle == cand_angle and page_time == cand_time:
+            if jaccard >= jaccard_threshold and page_angle == cand_angle and page_time == cand_time:
                 matched_duplicate_page = page
                 break
 
-        # Check if this existing page is a great upward pillar link target!
         shared_entities = cand_entities & page_entities
         is_relevant_guide = (
             (cand_angle == "tarot" and "tarot" in rel_path)
@@ -444,7 +598,6 @@ def evaluate_repo_fit(
                 }
             )
 
-    # 2. Check Kanban items so planned/drafted/published articles are also shielded from duplication!
     matched_kanban: dict[str, Any] | None = None
     for item in kanban_items:
         if item.get("fingerprint") == cand_fp["fingerprint"] and cand_entities != {"general"}:
@@ -454,7 +607,6 @@ def evaluate_repo_fit(
             matched_kanban = item
             break
 
-    # 3. Match interactive CTA widgets from profile
     low_kw = candidate_keyword.lower()
     matched_widgets: list[dict[str, str]] = []
     for w in profile.get("interactive_widgets", []):
@@ -462,14 +614,13 @@ def evaluate_repo_fit(
         if any(trig in low_kw for trig in triggers):
             matched_widgets.append(
                 {
-                    "id": w.get("id", ""),
-                    "name": w.get("name", ""),
-                    "url": w.get("url", ""),
-                    "cta_copy": w.get("cta_copy", ""),
+                    "id": str(w.get("id", "")),
+                    "name": str(w.get("name", "")),
+                    "url": str(w.get("url", "")),
+                    "cta_copy": str(w.get("cta_copy", "")),
                 }
             )
 
-    # Deduplicate related pillars (keep top 5)
     seen_paths: set[str] = set()
     unique_pillars: list[dict[str, str]] = []
     for p in related_pillars:
@@ -483,7 +634,7 @@ def evaluate_repo_fit(
             "status": "already_covered",
             "badge": f"Covered by {matched_duplicate_page['rel_path']}",
             "duplicate_source": matched_duplicate_page["rel_path"],
-            "fit_score": 8.0,  # Low score so user skips duplicate topic
+            "fit_score": 8.0,
             "fingerprint": cand_fp["fingerprint"],
             "angle": cand_angle,
             "timeframe": cand_time,
@@ -495,7 +646,7 @@ def evaluate_repo_fit(
     if matched_kanban:
         return {
             "status": "in_kanban",
-            "badge": f"In Kanban ({matched_kanban['status'].title()})",
+            "badge": f"In Kanban ({str(matched_kanban['status']).title()})",
             "duplicate_source": f"kanban:{matched_kanban['primary_keyword']}",
             "fit_score": 15.0,
             "fingerprint": cand_fp["fingerprint"],
@@ -507,7 +658,6 @@ def evaluate_repo_fit(
         }
 
     if unique_pillars or matched_widgets:
-        # Sweet spot: guaranteed new angle that plugs straight into existing untouchable pillars & interactive widgets!
         pillar_bonus = min(18.0, len(unique_pillars) * 6.0)
         widget_bonus = min(12.0, len(matched_widgets) * 8.0)
         return {
@@ -537,14 +687,16 @@ def evaluate_repo_fit(
     }
 
 
-def generate_smart_discovery_seeds(repo_scan: dict[str, Any], astro_events: list[dict[str, Any]], profile: dict[str, Any]) -> list[dict[str, str]]:
-    """Inspect existing repo coverage + upcoming celestial events to auto-suggest unwritten keyword seeds."""
+def generate_smart_discovery_seeds(
+    repo_scan: dict[str, Any],
+    astro_events: list[dict[str, Any]],
+    profile: dict[str, Any],
+) -> list[dict[str, str]]:
     existing_fps = set(repo_scan.get("fingerprints", {}).keys())
     suggestions: list[dict[str, str]] = []
 
-    # 1. Upcoming celestial events (if Astro Radar enabled / provided)
     for ev in astro_events[:4]:
-        seed = ev.get("recommended_seed", "")
+        seed = str(ev.get("recommended_seed", ""))
         if seed:
             fp = compute_angle_fingerprint(seed)["fingerprint"]
             if fp not in existing_fps:
@@ -556,7 +708,6 @@ def generate_smart_discovery_seeds(repo_scan: dict[str, Any], astro_events: list
                     }
                 )
 
-    # 2. Detect existing zodiac/pillar entities that lack spin-off angles (tarot, compatibility, sun-moon-rising)
     found_signs: list[str] = []
     for page in repo_scan.get("pages", []):
         for ent in page.get("entities", []):
@@ -564,8 +715,9 @@ def generate_smart_discovery_seeds(repo_scan: dict[str, Any], astro_events: list
                 found_signs.append(ent)
 
     if found_signs:
-        # Prioritize current season sign if present, otherwise sample
-        priority_signs = ["sagittarius", "capricorn", "aquarius"] + [s for s in found_signs if s not in {"sagittarius", "capricorn", "aquarius"}]
+        priority_signs = ["sagittarius", "capricorn", "aquarius"] + [
+            s for s in found_signs if s not in {"sagittarius", "capricorn", "aquarius"}
+        ]
         spinoff_templates = [
             ("{sign} tarot card", "Tarot + Zodiac crossover (links to /#tarot)"),
             ("{sign} compatibility chart", "Synastry funnel (links to /#sync)"),
@@ -577,10 +729,9 @@ def generate_smart_discovery_seeds(repo_scan: dict[str, Any], astro_events: list
                 if compute_angle_fingerprint(candidate)["fingerprint"] not in existing_fps:
                     suggestions.append({"seed": candidate, "reason": why, "category": "Repo Gap Spin-Off"})
 
-    # 3. Profile seed suggestions fallback
     for s in profile.get("seed_suggestions", []):
         if compute_angle_fingerprint(s)["fingerprint"] not in existing_fps:
             if not any(item["seed"] == s for item in suggestions):
-                suggestions.append({"seed": s, "reason": "Profile focus area", "category": "Core Topic"})
+                suggestions.append({"seed": str(s), "reason": "Profile focus area", "category": "Core Topic"})
 
     return suggestions[:10]

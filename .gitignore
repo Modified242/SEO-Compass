@@ -3,9 +3,17 @@ __pycache__/
 *.py[cod]
 *$py.class
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
 
-# Local SQLite database & user runtime cache
+# Secrets & environment variables (keep .env.example tracked)
+.env
+.env.local
+.env.*.local
+
+# Local SQLite database, runtime cache & minified dist output
 data/
+dist/
 *.db
 *.sqlite
 *.sqlite3
@@ -15,8 +23,9 @@ data/
 venv/
 env/
 
-# OS & editor files
+# OS & editor files (keep .vscode/settings.json tracked)
 .DS_Store
 Thumbs.db
-.vscode/
+.vscode/*
+!.vscode/settings.json
 .idea/

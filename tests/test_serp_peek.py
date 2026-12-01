@@ -1,0 +1,60 @@
+"""Unit tests for async SERP parser, article corpus extractor, and stale-while-error caching."""
+
+from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+
+from seo_compass.db import CompassDB
+from seo_compass.serp_peek import _ArticleCorpusExtractor, _DDGLiteParser, inspect_serp_top10
+
+
+class TestSerpPeek(unittest.TestCase):
+    def test_ddg_parser_and_article_corpus_extractor(self) -> None:
+        sample_serp_html = """
+        <html><body>
+          <a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.reddit.com%2Fr%2Ftarot%2F1">Sagittarius Tarot Thread</a>
+          <a class="result__snippet">Temperance card represents Sagittarius fire alchemy.</a>
+          <a class="result__a" href="https://indietarot.org/sagittarius">Sagittarius &amp; Temperance Guide</a>
+          <div class="result__snippet">Explore 8 of Wands, 9 of Wands, and Wheel of Fortune.</div>
+        </body></html>
+        """
+        parser = _DDGLiteParser()
+        parser.feed(sample_serp_html)
+        self.assertEqual(len(parser.results), 2)
+        self.assertEqual(parser.results[0]["url"], "https://www.reddit.com/r/tarot/1")
+
+        article_html = """
+        <html><body>
+          <nav><h2>Ignore Nav Heading</h2></nav>
+          <article>
+            <h2>Temperance Upright &amp; Reversed</h2>
+            <p>In esoteric astrology, <strong>Major Arcana XIV</strong> bridges fire and water through moderation.</p>
+            <h3>Minor Arcana Wands Decans</h3>
+          </article>
+        </body></html>
+        """
+        extractor = _ArticleCorpusExtractor()
+        extractor.feed(article_html)
+        self.assertIn("Temperance Upright & Reversed", extractor.h2s)
+        self.assertNotIn("Ignore Nav Heading", extractor.h2s)
+        self.assertIn("Major Arcana XIV", extractor.bold_terms)
+
+    def test_serp_aggressive_cache_hit(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db = CompassDB(Path(tmp) / "serp.db")
+            cached_payload = {
+                "keyword": "sagittarius tarot card",
+                "source_status": "live",
+                "openness_level": "high",
+                "openness_label": "High Openness (2 UGC/Forum, 6 Indie sites)",
+                "weak_spot_count": 2,
+                "niche_count": 6,
+                "giant_count": 2,
+                "results": [{"position": 1, "domain": "reddit.com", "title": "Thread", "url": "https://reddit.com/1", "snippet": "", "tier": "weak_spot_ugc", "headings": []}],
+            }
+            db.set_cache("serp:v3:1:sagittarius tarot card", "serp", cached_payload, ttl_seconds=3600)
+            res = inspect_serp_top10("sagittarius tarot card", db, fetch_headings=True)
+            self.assertEqual(res["source_status"], "cached")
+            self.assertEqual(res["openness_level"], "high")

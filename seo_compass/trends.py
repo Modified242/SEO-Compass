@@ -1,11 +1,10 @@
-"""Anchor-Normalized Multi-Batch Google Trends Engine (Zero External Dependencies).
+"""Anchor-Normalized Multi-Batch Google Trends Engine with Aggressive Per-Keyword Caching.
 
-How Anchor Scaling solves Google Trends' 5-keyword limit:
-- Every batch of up to 4 candidate keywords includes the SAME reference `anchor_keyword` at index 0.
-- Within each batch, every candidate's mean 12-month interest is divided by the anchor's mean interest
-  in that same batch (`anchor_ratio = kw_mean / anchor_mean`).
-- Across all batches, `anchor_ratio` puts every candidate onto ONE consistent scale, which is then
-  normalized to 0–100 (`trends_score`) alongside a 30-day breakout detector (`momentum_ratio`).
+Caching Strategy:
+- Per-keyword normalized ratio cache (`trends_kw:v2:{geo}:{anchor}:{kw}`, 72h TTL) avoids
+  re-querying previously scored terms across overlapping searches.
+- Batch timeseries cache (`trends_batch:v2:...`, 48h TTL) with Stale-While-Error recovery
+  (`allow_stale=True`) when Google Trends throttles with HTTP 429.
 """
 
 from __future__ import annotations
@@ -36,7 +35,7 @@ def _strip_google_xssi_prefix(raw_text: str) -> str:
 
 
 class AnchorTrendsEngine:
-    """Direct HTTP client for Google Trends widget API with SQLite caching & polite rate-limiting."""
+    """Direct HTTP client for Google Trends widget API with aggressive 2-level SQLite/LRU caching."""
 
     def __init__(self, db: CompassDB) -> None:
         self.db = db
@@ -58,12 +57,15 @@ class AnchorTrendsEngine:
         except Exception:
             pass
 
-    def _fetch_batch_timeseries(self, terms: list[str], geo: str = "", timeframe: str = "today 12-m") -> dict[str, Any]:
-        """Fetch raw weekly 12-month interest arrays for up to 5 terms in a single Trends comparison."""
+    def _fetch_batch_timeseries(
+        self, terms: list[str], geo: str = "", timeframe: str = "today 12-m"
+    ) -> dict[str, Any]:
         norm_terms = [t.strip().lower() for t in terms if t.strip()][:5]
-        cache_key = f"trends:v1:{geo}:{timeframe}:{'|'.join(norm_terms)}"
+        # Canonical cache key keeps anchor first and sorts remaining terms for maximum cache hit rate
+        canonical_tail = "|".join(sorted(norm_terms[1:]))
+        cache_key = f"trends_batch:v2:{geo}:{timeframe}:{norm_terms[0]}|{canonical_tail}"
         cached = self.db.get_cache(cache_key)
-        if cached is not None:
+        if isinstance(cached, dict):
             cached["from_cache"] = True
             return cached
 
@@ -86,34 +88,43 @@ class AnchorTrendsEngine:
                 "Referer": "https://trends.google.com/trends/explore",
             },
         )
-        with self._opener.open(req1, timeout=7.0) as resp1:
-            body1 = _strip_google_xssi_prefix(resp1.read().decode("utf-8", errors="replace"))
 
-        explore_data = json.loads(body1)
-        widgets = explore_data.get("widgets") or []
-        ts_widget = next((w for w in widgets if w.get("id") == "TIMESERIES"), None)
-        if not ts_widget:
-            raise ValueError("TIMESERIES widget not returned by Google Trends")
+        try:
+            with self._opener.open(req1, timeout=7.0) as resp1:
+                body1 = _strip_google_xssi_prefix(resp1.read().decode("utf-8", errors="replace"))
 
-        multi_params = urllib.parse.urlencode(
-            {
-                "hl": "en-US",
-                "tz": "0",
-                "req": json.dumps(ts_widget["request"], separators=(",", ":")),
-                "token": ts_widget["token"],
-            }
-        )
-        multi_url = f"https://trends.google.com/trends/api/widgetdata/multiline?{multi_params}"
-        req2 = urllib.request.Request(
-            multi_url,
-            headers={
-                "User-Agent": USER_AGENT,
-                "Accept": "application/json, text/plain, */*",
-                "Referer": "https://trends.google.com/trends/explore",
-            },
-        )
-        with self._opener.open(req2, timeout=7.0) as resp2:
-            body2 = _strip_google_xssi_prefix(resp2.read().decode("utf-8", errors="replace"))
+            explore_data = json.loads(body1)
+            widgets = explore_data.get("widgets") or []
+            ts_widget = next((w for w in widgets if w.get("id") == "TIMESERIES"), None)
+            if not ts_widget:
+                raise ValueError("TIMESERIES widget not returned by Google Trends")
+
+            multi_params = urllib.parse.urlencode(
+                {
+                    "hl": "en-US",
+                    "tz": "0",
+                    "req": json.dumps(ts_widget["request"], separators=(",", ":")),
+                    "token": ts_widget["token"],
+                }
+            )
+            multi_url = f"https://trends.google.com/trends/api/widgetdata/multiline?{multi_params}"
+            req2 = urllib.request.Request(
+                multi_url,
+                headers={
+                    "User-Agent": USER_AGENT,
+                    "Accept": "application/json, text/plain, */*",
+                    "Referer": "https://trends.google.com/trends/explore",
+                },
+            )
+            with self._opener.open(req2, timeout=7.0) as resp2:
+                body2 = _strip_google_xssi_prefix(resp2.read().decode("utf-8", errors="replace"))
+        except Exception:
+            # Stale-While-Error rescue if expired cache entry exists
+            stale = self.db.get_cache(cache_key, allow_stale=True)
+            if isinstance(stale, dict):
+                stale["from_cache"] = True
+                return stale
+            raise
 
         multi_data = json.loads(body2)
         timeline = multi_data.get("default", {}).get("timelineData") or []
@@ -124,8 +135,7 @@ class AnchorTrendsEngine:
                 v = int(vals[i]) if i < len(vals) else 0
                 series_by_term[term].append(v)
 
-        result = {"terms": norm_terms, "series": series_by_term, "from_cache": False}
-        # Cache for 48 hours to protect against Google Trends 429 rate-limits
+        result: dict[str, Any] = {"terms": norm_terms, "series": series_by_term, "from_cache": False}
         self.db.set_cache(cache_key, "trends", result, ttl_seconds=172800)
         return result
 
@@ -136,7 +146,7 @@ class AnchorTrendsEngine:
         geo: str = "",
         max_candidates: int = 20,
     ) -> dict[str, Any]:
-        """Normalize >5 candidates onto one unified 0–100 Trends scale via a common anchor keyword."""
+        """Normalize >5 candidates onto one unified 0–100 Trends scale using per-keyword + batch caching."""
         anchor = anchor_keyword.strip().lower() or "daily horoscope"
         deduped: list[str] = []
         for kw in candidates:
@@ -149,8 +159,21 @@ class AnchorTrendsEngine:
         if not deduped:
             return {"status": "empty", "anchor": anchor, "metrics": {}}
 
-        batches = [deduped[i : i + 4] for i in range(0, len(deduped), 4)]
         raw_ratios: dict[str, dict[str, Any]] = {}
+        uncached_terms: list[str] = []
+        cached_hits = 0
+
+        # Level-1 check: per-keyword ratio cache (72h TTL) so cross-search terms need zero network calls!
+        for kw in deduped:
+            kw_key = f"trends_kw:v2:{geo}:{anchor}:{kw}"
+            kw_cached = self.db.get_cache(kw_key)
+            if isinstance(kw_cached, dict) and "anchor_ratio" in kw_cached:
+                raw_ratios[kw] = kw_cached
+                cached_hits += 1
+            else:
+                uncached_terms.append(kw)
+
+        batches = [uncached_terms[i : i + 4] for i in range(0, len(uncached_terms), 4)]
         live_batches = 0
         cached_batches = 0
         rate_limited = False
@@ -158,7 +181,6 @@ class AnchorTrendsEngine:
 
         for b_idx, chunk in enumerate(batches):
             if b_idx > 0 and live_batches > 0:
-                # Polite jitter between live uncached batches
                 time.sleep(0.55 + random.uniform(0.1, 0.35))
             terms = [anchor] + chunk
             try:
@@ -170,8 +192,13 @@ class AnchorTrendsEngine:
             except urllib.error.HTTPError as exc:
                 if exc.code == 429:
                     rate_limited = True
-                    break
-                offline = True
+                else:
+                    offline = True
+                # Try rescuing remaining terms from stale per-keyword cache
+                for rem_kw in chunk:
+                    stale_kw = self.db.get_cache(f"trends_kw:v2:{geo}:{anchor}:{rem_kw}", allow_stale=True)
+                    if isinstance(stale_kw, dict):
+                        raw_ratios[rem_kw] = stale_kw
                 break
             except Exception:
                 offline = True
@@ -185,32 +212,36 @@ class AnchorTrendsEngine:
             for kw in chunk:
                 s = series_map.get(kw) or []
                 if not s:
-                    raw_ratios[kw] = {
+                    ratio_obj: dict[str, Any] = {
                         "anchor_ratio": 0.0,
                         "momentum_ratio": 1.0,
                         "sparkline": [],
                         "raw_mean": 0.0,
                     }
-                    continue
-                mean_12m = sum(s) / len(s)
-                recent_slice = s[-5:] if len(s) >= 5 else s
-                recent_mean = sum(recent_slice) / len(recent_slice)
-                momentum = (recent_mean / max(mean_12m, 1.0)) if mean_12m > 0 else (1.5 if recent_mean > 0 else 1.0)
-                # Compress series into 12 sparkline buckets for clean UI chart rendering
-                sparkline = _downsample_series(s, 12)
-                raw_ratios[kw] = {
-                    "anchor_ratio": mean_12m / safe_anchor,
-                    "momentum_ratio": round(momentum, 2),
-                    "sparkline": sparkline,
-                    "raw_mean": round(mean_12m, 1),
-                }
+                else:
+                    mean_12m = sum(s) / len(s)
+                    recent_slice = s[-5:] if len(s) >= 5 else s
+                    recent_mean = sum(recent_slice) / len(recent_slice)
+                    momentum = (
+                        (recent_mean / max(mean_12m, 1.0))
+                        if mean_12m > 0
+                        else (1.5 if recent_mean > 0 else 1.0)
+                    )
+                    ratio_obj = {
+                        "anchor_ratio": mean_12m / safe_anchor,
+                        "momentum_ratio": round(momentum, 2),
+                        "sparkline": _downsample_series(s, 12),
+                        "raw_mean": round(mean_12m, 1),
+                    }
+                raw_ratios[kw] = ratio_obj
+                self.db.set_cache(f"trends_kw:v2:{geo}:{anchor}:{kw}", "trends_kw", ratio_obj, ttl_seconds=259200)
 
         metrics_out = normalize_anchor_ratios(raw_ratios)
         if rate_limited and not metrics_out:
             status = "rate_limited"
         elif offline and not metrics_out:
             status = "offline"
-        elif cached_batches > 0 and live_batches == 0:
+        elif (cached_hits > 0 or cached_batches > 0) and live_batches == 0:
             status = "cached"
         else:
             status = "live" if metrics_out else "partial"
@@ -220,6 +251,7 @@ class AnchorTrendsEngine:
             "anchor": anchor,
             "batches_live": live_batches,
             "batches_cached": cached_batches,
+            "keywords_from_cache": cached_hits,
             "rate_limited": rate_limited,
             "metrics": metrics_out,
         }
@@ -229,23 +261,23 @@ def normalize_anchor_ratios(raw_ratios: dict[str, dict[str, Any]]) -> dict[str, 
     """Pure mathematical rescaling of cross-batch anchor ratios onto a unified 0–100 score."""
     if not raw_ratios:
         return {}
-    max_ratio = max((v["anchor_ratio"] for v in raw_ratios.values()), default=0.0)
+    max_ratio = max((float(v["anchor_ratio"]) for v in raw_ratios.values()), default=0.0)
     out: dict[str, dict[str, Any]] = {}
     for kw, data in raw_ratios.items():
-        ratio = data["anchor_ratio"]
+        ratio = float(data["anchor_ratio"])
         if max_ratio <= 0:
             norm_score = 0.0
         else:
-            # Log-damped scaling prevents one giant head term from crushing all mid-tail terms to 0.1
             linear_part = (ratio / max_ratio) * 65.0
             rel_to_anchor_part = min(35.0, (ratio / (ratio + 0.35)) * 35.0)
             norm_score = round(min(100.0, linear_part + rel_to_anchor_part), 1)
 
-        momentum = data["momentum_ratio"]
-        if momentum >= 1.45 and data["raw_mean"] >= 2.0:
+        momentum = float(data["momentum_ratio"])
+        raw_mean = float(data.get("raw_mean", 0.0))
+        if momentum >= 1.45 and raw_mean >= 2.0:
             trend_badge = f"Breakout (+{int((momentum - 1) * 100)}%)"
             trend_dir = "rising"
-        elif momentum >= 1.15 and data["raw_mean"] >= 1.0:
+        elif momentum >= 1.15 and raw_mean >= 1.0:
             trend_badge = f"Rising (+{int((momentum - 1) * 100)}%)"
             trend_dir = "rising"
         elif momentum <= 0.78:
@@ -261,7 +293,7 @@ def normalize_anchor_ratios(raw_ratios: dict[str, dict[str, Any]]) -> dict[str, 
             "momentum_ratio": momentum,
             "trend_direction": trend_dir,
             "trend_badge": trend_badge,
-            "sparkline": data["sparkline"],
+            "sparkline": list(data.get("sparkline") or []),
         }
     return out
 

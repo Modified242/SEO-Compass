@@ -1,81 +1,60 @@
-# 🧭 SEO Compass
+# 🧭 SEO Compass 2.0
 
-**SEO Compass** is a **100% free, zero-dependency local SEO Keyword Research & Content Angle Intelligence Web App** built in pure Python 3.10+.
-
-Clone the repository and run a single command—no paid API keys, no credit cards, and no `pip install` headaches required.
+**SEO Compass** is an async local **SEO Keyword Research, Multi-Provider LLM Brief Cascade & Mystical Content Intelligence Platform** built in modular Python 3.10+ with a zero-build-step ES6 vanilla frontend.
 
 ---
 
-## ✨ Key Capabilities
+## ✨ Architecture & Feature Highlights
 
-1. **Chrome-Weighted Google Autocomplete Harvester (`client=chrome`)**
-   - Expands seed keywords across question prefixes (`how`, `what`, `why`, `when`, `should`), comparison/tool modifiers, seasonal years, and alphabet completions.
-   - Captures Google's internal `google:suggestrelevance` numeric weights to rank real user demand without paid volume databases.
+### 1. Async Python Backend & Edge-Ready Persistence
+- **Non-Blocking Network & File I/O (`async_http.py`, `autocomplete.py`, `serp_peek.py`, `repo_scanner.py`):** Concurrent `asyncio` + `aiohttp` transport bounded by `asyncio.Semaphore` (with automatic stdlib `asyncio.to_thread` fallback so `python3 run.py` also works with zero installed packages).
+- **Multi-Provider LLM Brief Cascade (`llm_cascade.py`):** Resilient **Groq → OpenRouter → Gemini → Local Deterministic** fallback cascade handling HTTP `429` rate limits, `5xx` outages, and missing keys without interrupting workflows.
+- **Aggressive Multi-Tier Caching & Edge DB Abstraction (`db.py`, `trends.py`):** In-memory LRU hot cache + WAL-mode SQLite + `allow_stale=True` recovery, abstracted behind `StorageBackend` with one-click **Cloudflare D1 SQL** (`/api/db/export?target=d1`) and **Workers KV JSON** (`/api/db/export?target=kv`) exporters.
+- **Strict Profile JSON Schema Validation (`profiles.py`):** Validates `scoring_weights` and `thresholds` across all `profiles/*.json` files before the HTTP server binds its socket.
 
-2. **Anchor-Normalized Google Trends Scaling (`0–100` Across Unlimited Batches)**
-   - Overcomes Google Trends' 5-keyword comparison limit by pairing every batch of 4 candidates with a shared **Anchor Keyword**, putting 15–20+ clusters onto one unified `0–100` demand scale with 12-month SVG sparklines and **Breakout / Rising** momentum badges.
-   - Cached in local SQLite (`data/seo_compass.db`) to prevent `HTTP 429` rate limits.
+### 2. Data-Backed In-Article Keyword Discovery
+- **Anti-Echo SERP & Domain Corpus Mining (`article_keywords.py`):** When generating a Content Brief, mines `<h2>`/`<h3>` subheadings, bolded concepts, and body n-grams across top-ranking competitor articles + domain knowledge graphs, validates demand via Google Chrome Suggest (`client=chrome`), and filters out repetitive search-string echoes.
+- **Interactive In-Brief Picker:** Toggle subtopic `<h2>` keywords, semantic entities, and `FAQPage` questions on/off inside the Brief Modal to update the Markdown Brief and Antigravity Build Prompt in real time.
 
-3. **Pillar-Safe Local HTML Repo Scanner & Angle-Fingerprint Shield**
-   - Scans your project's local HTML repository and computes a 3-part **Angle Fingerprint** (`[Entities] :: [Editorial Angle] :: [Timeframe]`).
-   - **Editorial Rule:** Existing finished pillar pages are treated as untouchable hubs (never endlessly rewritten). Topics already covered by your HTML files—or already planned on your Kanban board—are automatically shielded so you **never write the same article twice**, while genuine **Fresh Spin-Off Angles** are boosted with automatic upward internal-link maps.
+### 3. Mystical & Astrology Domain Suite
+- **JSON-LD Schema Validator (`schema_validator.py`):** Generates and validates `@graph` structured data for `Article`, `FAQPage`, Daily Horoscopes, and `Event` lunations—explicitly separating Schema.org validity from Google Rich-Result eligibility.
+- **AI Oracle Q&A Miner (`autocomplete.py`):** Extracts conversational divination, tarot, synastry, and numerology queries and formats an AI Oracle System Prompt grounding pack.
+- **Transit-Triggered Auto-Briefs (`astro_radar.py`):** Integrates external Ephemeris APIs (with built-in Jean Meeus solar/lunar/Mercury retrograde fallback) and auto-drafts Content Briefs into Kanban days ahead of major transits.
+- **Visual Platform Social Auditing (`repo_scanner.py`):** Audits OpenGraph, Twitter/X Cards, and local image pixel aspect ratios for **X (`1.91:1`)**, **Instagram (`1:1` / `4:5`)**, and **Pinterest Vertical Tarot/Chart Pins (`2:3`)**.
 
-4. **Toggleable Power Modules (Per Project Profile)**
-   - 📈 **Anchor Trends Scaling** (toggle live Trends enrichment on/off)
-   - 🔍 **Live Top-10 SERP Peek** (inspects organic Top 10 domains, detects **Forum/UGC Weak Spots** like Reddit/Quora/Medium, and extracts competitor `<title>` and `<h2>` outlines)
-   - 📋 **Editorial Kanban Tracker** (`Idea → Planned → Drafting → Published`, integrated directly into the Duplicate Shield)
-   - 🌙 **Astro Celestial Event Radar** (pure-math Jean Meeus ephemeris calculating exact upcoming New Moons, Full Moons, and Zodiac Season Ingresses 75 days ahead—zero external libraries)
-   - 🛡️ **Hide Covered Duplicates** (one-click filter to show only unwritten spin-off opportunities)
-
-5. **Data-Backed In-Search Keyword Recommender & Sub-Topic Modifier Radar**
-   - Highlights the **#1 Best Overall Keyword**, **Best Quick-Win Long-Tail**, and **Top Momentum Pick** right at the top of every search—complete with Chrome Relevance percentiles, Autocomplete slot ranks, Anchor Trends scores, and Repo Synergy proof.
-   - Includes a per-topic **📊 Keyword Data Breakdown** modal ranking every variant by `Selection Score` (`0–100`), assigning on-page roles (`<title>/<h1>`, `<h2>`, `FAQ`, `Semantic`), and supporting 1-click promotion to Primary Keyword, plus a clickable **Sub-Topic Modifier Radar** for instant drill-down searches.
-
-6. **1-Click SEO Content Brief & Antigravity Build Prompt**
-   - Generates a complete Markdown Content Brief (`<title>`, `<meta description>`, primary & supporting keywords, PAA FAQ targets, H2 structure, Pillar-Safe internal link blueprint, and a copy-paste prompt for AI coding agents).
-   - Optional **CSV Import** modal to merge exports from Google Keyword Planner, Ahrefs, or Semrush whenever available.
+### 4. Modular Vanilla ES6 Frontend & Asset Minifier
+- **Zero-Framework ES6 Modules (`web/js/`):** Clean separation across `state.js`, `api.js`, `utils.js`, `ui_clusters.js`, `ui_kanban.js`, `ui_modals.js`, and `app.js`.
+- **Variable-Driven CSS Themes (`web/css/app.css`):** Strictly `:root` custom-property driven with live **Dark / Light Mode** (`🌓 Theme`) and per-profile accent palettes (`mystic`, `ocean`).
+- **Native Asset Minifier (`scripts/minify_assets.py`):** Minifies HTML, CSS, and ES6 JS modules into `dist/web/` without Node/Webpack.
 
 ---
 
-## 🚀 Quickstart (macOS / Linux / Windows)
-
-Requires **Python 3.10+** (standard library only):
+## 🚀 Quickstart
 
 ```bash
 git clone https://github.com/Modified242/SEO-Compass.git SEO-Compass
 cd SEO-Compass
+cp .env.example .env   # Optional: add Groq / OpenRouter / Gemini / Serper keys
+pip install -r requirements.txt  # Optional: enables aiohttp & Pillow (stdlib fallback built-in)
 python3 run.py
 ```
 
-The dashboard opens automatically at **`http://127.0.0.1:8765`**.
-
-### CLI Options
-
-```bash
-python3 run.py --port 8765 --host 127.0.0.1 --no-browser
-```
+Open **`http://127.0.0.1:8765`**.
 
 ---
 
-## ⚙️ Configuring a Project Profile for Your Own Website
-
-Click **⚙ Profile** in the top bar (or add a JSON file inside `profiles/`) to connect any local web project:
-
-- **Project Name & Canonical Domain:** Used for `<title>` branding and canonical URL generation.
-- **Local HTML Repo Path:** Absolute path to your website repository on disk (e.g. `/Users/you/my-site`) so SEO Compass can protect existing articles and suggest upward internal links.
-- **Language (`hl`) & Country (`gl`):** Controls regional Google Autocomplete and Trends targeting.
-- **Google Trends Anchor Keyword:** Reference baseline term used to normalize multi-batch Trends scores.
-
----
-
-## 🧪 Running Automated Tests
+## 🧪 Testing & Asset Minification
 
 ```bash
+# Run all modular unit & integration test suites
 python3 -m unittest discover -s tests -v
+
+# Minify frontend HTML/CSS/ES6 assets into dist/web/
+python3 scripts/minify_assets.py
 ```
 
 ---
 
 ## 📄 License
 
-MIT License — free for internal team and open-source use.
+MIT License.
