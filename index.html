@@ -13,6 +13,7 @@
       --bg-subbar: rgba(17, 24, 39, 0.82);
       --bg-panel: rgba(17, 24, 39, 0.94);
       --bg-panel-solid: #111827;
+      --bg-surface: var(--bg-panel-solid);
       --bg-elevated: #1e293b;
       --bg-hover: #263449;
       --bg-row-hover: rgba(30, 41, 59, 0.48);
@@ -140,7 +141,8 @@
       border-radius: var(--radius-pill); background: var(--bg-elevated); border: 1px solid var(--border);
       color: var(--text-main); font-size: 12.5px; cursor: pointer;
     }
-    .pill-stat:hover { border-color: var(--status-cyan); background: var(--bg-hover); }
+    .pill-stat:hover, #repoInspectBtn:hover { border-color: var(--status-cyan); background: var(--bg-hover); }
+    #repoRefreshBtn:hover { color: var(--text-strong); background: var(--bg-elevated); }
     .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
     .dot-green { background: var(--status-green); box-shadow: 0 0 8px var(--status-green); }
 
@@ -197,6 +199,11 @@
     .btn-ghost:hover:not(:disabled) { border-color: var(--border-strong); background: var(--bg-hover); }
 
     .select-control, .input-control, .select-sm, .input-sm { background: var(--bg-base); color: var(--text-main); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); padding: 7px 11px; font-size: 13px; outline: none; }
+    .ui-toggle { background: var(--bg-surface); color: var(--text-main); border: 1px solid var(--border-strong); border-radius: var(--radius-md); padding: 10px 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
+    .ui-toggle:focus { border-color: var(--accent); }
+    .kw-list { display: flex; flex-wrap: wrap; gap: 8px; }
+    .kw-tag { display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px; border-radius: var(--radius-pill); background: var(--bg-elevated); border: 1px solid var(--border-strong); color: var(--text-main); font-size: 12.5px; font-weight: 500; }
+    .kw-tag .score { font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: var(--status-cyan-text); background: var(--status-cyan-bg); border: 1px solid var(--status-cyan-border); padding: 1px 6px; border-radius: var(--radius-pill); }
     .input-control { width: 100%; }
 
     .results-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
@@ -323,10 +330,15 @@
     <div class="topbar-right">
       <input type="file" id="folderPickerInput" webkitdirectory directory multiple class="hidden">
       <button id="scanLocalFolderBtn" class="btn btn-secondary btn-sm" title="Select any local website folder on your computer to audit HTML pillar pages &amp; social images right in the browser">📂 Scan Local Folder</button>
-      <button id="repoInspectBtn" class="pill-stat" title="View Protected Pillar Pages &amp; Social Audit">
-        <span class="dot dot-green"></span>
-        <span id="repoSummaryText">28 Pillar Pages Protected</span>
-      </button>
+      <div class="pill-stat-group" style="display: inline-flex; align-items: center; background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-pill); overflow: hidden;">
+        <button id="repoInspectBtn" style="background: none; border: none; padding: 6px 12px; color: var(--text-main); font-size: 12.5px; cursor: pointer; display: inline-flex; align-items: center; gap: 8px;" title="View Protected Pillar Pages &amp; Social Audit">
+          <span class="dot dot-green"></span>
+          <span id="repoSummaryText">28 Pillar Pages Protected</span>
+        </button>
+        <button id="repoRefreshBtn" style="background: var(--bg-hover); border: none; border-left: 1px solid var(--border); padding: 6px 10px; color: var(--text-muted); cursor: pointer;" title="Refresh local repo scan">
+          ↻
+        </button>
+      </div>
       <button id="oracleMinerBtn" class="btn btn-ghost btn-sm">🔮 Oracle Miner</button>
       <button id="csvImportBtn" class="btn btn-ghost btn-sm">📥 CSV</button>
       <button id="exportD1Btn" class="btn btn-ghost btn-sm" title="Export local state as Cloudflare D1 SQL dump">☁️ D1 Export</button>
@@ -385,6 +397,11 @@
             autocomplete="off"
           >
         </div>
+        <!-- Dual-Mode TF-IDF Toggle -->
+        <select id="extraction-mode" class="ui-toggle" aria-label="Keyword Extraction Mode" title="Switch TF-IDF Keyword Extraction Mode">
+          <option value="consensus" selected>Consensus (Top 20)</option>
+          <option value="edge">Edge (Compare #1)</option>
+        </select>
         <label class="deep-check" title="Query full A–Z alphabet completions per seed">
           <input type="checkbox" id="deepModeCheck">
           <span>Deep A–Z</span>
@@ -417,6 +434,17 @@
         <div class="modifier-radar-title">🔬 High-Signal Sub-Topic Modifiers Found Inside This Search:</div>
         <div id="modifierRadarChips" class="chips-wrap"></div>
       </div>
+    </section>
+
+    <!-- Dual-Mode TF-IDF Keyword Extraction -->
+    <section id="extractedKeywordsSection" class="panel hidden">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">🧬 Dual-Mode TF-IDF Keywords <span class="badge badge-purple" id="keywordsModeBadge">Consensus (Top 20)</span></h2>
+          <p class="panel-desc" id="keywords-subtitle">Scored by Top 20 Frequency</p>
+        </div>
+      </div>
+      <div id="keyword-list" class="kw-list"></div>
     </section>
 
     <!-- Clusters Table -->
@@ -748,8 +776,10 @@
       profiles: lsGet("profiles", DEFAULT_PROFILES),
       activeProfile: null,
       repoPages: [],
+      repoDirHandle: null,
       repoSourceLabel: "Built-in Astro-Insight Manifest",
       clusters: [],
+      lastCorpusDocs: [],
       recommendations: null,
       lastTelemetry: null,
       kanbanByProfile: lsGet("kanban", {}),
@@ -1568,9 +1598,28 @@
     // 9. LOCAL FOLDER SCANNER (`webkitdirectory`) & SOCIAL IMAGE AUDITOR
     // =========================================================================
 
-    async function handleLocalFolderSelection(fileList) {
+    async function collectFilesFromDirHandle(dirHandle, prefix = "") {
+      const files = [];
+      for await (const [name, handle] of dirHandle.entries()) {
+        if (name === "dist" || name === "node_modules" || name === ".git") continue;
+        if (handle.kind === "file") {
+          const f = await handle.getFile();
+          const relPath = prefix ? `${dirHandle.name}/${prefix}/${name}` : `${dirHandle.name}/${name}`;
+          Object.defineProperty(f, "_relPath", { value: relPath, configurable: true });
+          files.push(f);
+        } else if (handle.kind === "directory") {
+          const subPrefix = prefix ? `${prefix}/${name}` : name;
+          const nested = await collectFilesFromDirHandle(handle, subPrefix);
+          files.push(...nested);
+        }
+      }
+      return files;
+    }
+
+    async function handleLocalFolderSelection(fileList, rootLabel = null) {
       const files = Array.from(fileList || []);
       if (!files.length) return;
+      const getRel = (file) => (file._relPath || file.webkitRelativePath || file.name).split("/").slice(1).join("/") || file.name;
       const htmlFiles = files.filter((f) => f.name.endsWith(".html") && !/(privacy|terms|support|helpcenter|404)\.html$/i.test(f.name));
       const imageDimsMap = {};
 
@@ -1580,7 +1629,7 @@
         const url = URL.createObjectURL(imgFile);
         const im = new Image();
         im.onload = () => {
-          const rel = (imgFile.webkitRelativePath || imgFile.name).split("/").slice(1).join("/");
+          const rel = getRel(imgFile);
           imageDimsMap[rel] = [im.naturalWidth, im.naturalHeight];
           URL.revokeObjectURL(url);
           res();
@@ -1593,7 +1642,7 @@
       const domParser = new DOMParser();
 
       for (const hf of htmlFiles) {
-        const rel = (hf.webkitRelativePath || hf.name).split("/").slice(1).join("/") || hf.name;
+        const rel = getRel(hf);
         if (rel.startsWith("dist/") || rel.startsWith("node_modules/")) continue;
         const text = await hf.text();
         const doc = domParser.parseFromString(text, "text/html");
@@ -1640,16 +1689,120 @@
 
       if (scannedPages.length) {
         state.repoPages = scannedPages;
-        const rootFolder = (files[0].webkitRelativePath || "").split("/")[0] || "Selected Folder";
+        const rootFolder = rootLabel || (files[0]._relPath || files[0].webkitRelativePath || "").split("/")[0] || "Selected Folder";
         state.repoSourceLabel = `Scanned Folder: ${rootFolder}`;
-        document.getElementById("repoSummaryText").textContent = `${scannedPages.length} Scanned Pages Protected`;
+        document.getElementById("repoSummaryText").textContent = `${scannedPages.length} Pillar Pages Protected`;
+        if (state.clusters.length) renderClustersTable();
         showToast(`Scanned ${scannedPages.length} local HTML pages & social images!`);
+      } else {
+        document.getElementById("repoSummaryText").textContent = `${state.repoPages.length} Pillar Pages Protected`;
       }
     }
 
     // =========================================================================
     // 10. UI RENDERING & CONTROLLERS
     // =========================================================================
+
+    const TFIDF_STOPWORDS = new Set([
+      "a","about","above","after","again","against","all","am","an","and","any","are","as","at",
+      "be","because","been","before","being","below","between","both","but","by","can","did","do",
+      "does","doing","down","during","each","few","for","from","further","had","has","have","having",
+      "he","her","here","hers","herself","him","himself","his","how","i","if","in","into","is","it",
+      "its","itself","just","me","more","most","my","myself","no","nor","not","now","of","off","on",
+      "once","only","or","other","our","ours","ourselves","out","over","own","same","she","should",
+      "so","some","such","than","that","the","their","theirs","them","themselves","then","there",
+      "these","they","this","those","through","to","too","under","until","up","very","was","we",
+      "were","what","when","where","which","while","who","whom","why","will","with","you","your",
+      "yours","yourself","yourselves"
+    ]);
+
+    function extractKeywordsBrowser(articles, mode = "consensus", topN = 30) {
+      const valid = (articles || []).filter((a) => typeof a === "string" && a.trim().length > 20);
+      if (!valid.length) return [];
+
+      const docTfMaps = valid.map((doc) => {
+        const tokens = doc.toLowerCase().replace(/[^a-z0-9\s]+/g, " ").split(/\s+/).filter((w) => w.length >= 2 && !TFIDF_STOPWORDS.has(w));
+        const counts = new Map();
+        for (const n of [2, 3]) {
+          for (let i = 0; i <= tokens.length - n; i++) {
+            const gram = tokens.slice(i, i + n).join(" ");
+            counts.set(gram, (counts.get(gram) || 0) + 1);
+          }
+        }
+        return counts;
+      });
+
+      const df = new Map();
+      docTfMaps.forEach((m) => {
+        m.forEach((_, gram) => df.set(gram, (df.get(gram) || 0) + 1));
+      });
+
+      const N = docTfMaps.length;
+      const matrix = docTfMaps.map((m) => {
+        const weights = new Map();
+        let normSq = 0;
+        m.forEach((tf, gram) => {
+          const idf = Math.log((1 + N) / (1 + (df.get(gram) || 0))) + 1;
+          const w = (1 + Math.log(tf)) * idf;
+          weights.set(gram, w);
+          normSq += w * w;
+        });
+        const norm = Math.sqrt(normSq) || 1;
+        weights.forEach((w, gram) => weights.set(gram, w / norm));
+        return weights;
+      });
+
+      const results = [];
+      df.forEach((_, gram) => {
+        let finalScore = 0;
+        if (mode === "edge" && N > 1) {
+          const winnerScore = matrix[0].get(gram) || 0;
+          let restSum = 0;
+          for (let i = 1; i < N; i++) restSum += (matrix[i].get(gram) || 0);
+          finalScore = winnerScore - (restSum / (N - 1));
+        } else {
+          let sum = 0;
+          for (let i = 0; i < N; i++) sum += (matrix[i].get(gram) || 0);
+          finalScore = sum / N;
+        }
+        if (finalScore > 0.01) {
+          results.push({ keyword: gram, score: Math.round(finalScore * 10000) / 10000 });
+        }
+      });
+
+      results.sort((a, b) => b.score - a.score);
+      return results.slice(0, topN);
+    }
+
+    function renderKeywords(data) {
+      const section = document.getElementById("extractedKeywordsSection");
+      const modeSelector = document.getElementById("extraction-mode");
+      const subtitleEl = document.getElementById("keywords-subtitle");
+      const badgeEl = document.getElementById("keywordsModeBadge");
+      const container = document.getElementById("keyword-list");
+      const activeMode = (data && data.mode_used) || (modeSelector ? modeSelector.value : "consensus");
+
+      if (subtitleEl) {
+        subtitleEl.textContent = activeMode === "consensus"
+          ? "Scored by Top 20 Frequency"
+          : "Scored by #1 Competitive Edge";
+      }
+      if (badgeEl) {
+        badgeEl.textContent = activeMode === "consensus" ? "Consensus (Top 20)" : "Edge (Compare #1)";
+      }
+      if (!container) return;
+
+      const kws = (data && Array.isArray(data.keywords)) ? data.keywords : [];
+      if (!kws.length) {
+        if (section) section.classList.add("hidden");
+        container.innerHTML = "";
+        return;
+      }
+      if (section) section.classList.remove("hidden");
+      container.innerHTML = kws.map((kw) =>
+        `<div class="kw-tag">${escapeHtml(kw.keyword)} <span class="score">${Number(kw.score || 0).toFixed(3)}</span></div>`
+      ).join("");
+    }
 
     function applyTheme() {
       document.documentElement.setAttribute("data-theme", state.colorMode);
@@ -1905,6 +2058,14 @@
         state.clusters = res.clusters;
         state.recommendations = res.recommendations;
 
+        const corpusDocs = state.clusters.slice(0, 20).map((c) =>
+          [c.primary_keyword, ...(c.supporting_keywords || []), ...(c.question_keywords || [])].join(" ")
+        );
+        state.lastCorpusDocs = corpusDocs;
+        const modeSel = document.getElementById("extraction-mode");
+        const activeMode = modeSel ? modeSel.value : "consensus";
+        renderKeywords({ keywords: extractKeywordsBrowser(corpusDocs, activeMode), mode_used: activeMode });
+
         const angSel = document.getElementById("angleFilterSelect");
         const angles = Array.from(new Set(state.clusters.map((c) => c.angle))).sort();
         angSel.innerHTML = `<option value="all">All Angles (${state.clusters.length})</option>` + angles.map((a) => `<option value="${escapeHtml(a)}">${escapeHtml(a.replace(/_/g, " "))}</option>`).join("");
@@ -2043,6 +2204,12 @@
 
       document.getElementById("runSearchBtn").addEventListener("click", runKeywordResearch);
       document.getElementById("seedInput").addEventListener("keydown", (e) => { if (e.key === "Enter") runKeywordResearch(); });
+      document.getElementById("extraction-mode").addEventListener("change", (e) => {
+        const mode = e.target.value;
+        if (state.lastCorpusDocs && state.lastCorpusDocs.length) {
+          renderKeywords({ keywords: extractKeywordsBrowser(state.lastCorpusDocs, mode), mode_used: mode });
+        }
+      });
 
       document.getElementById("smartDiscoverBtn").addEventListener("click", () => {
         const events = computeUpcomingCelestialEvents(60).slice(0, 3).map((ev) => ({ seed: ev.recommended_seed, cat: "Upcoming Transit" }));
@@ -2080,8 +2247,25 @@
         showToast(added > 0 ? `Auto-drafted ${added} transit brief(s) into Kanban!` : "All upcoming 16-day transits are already planned!");
       });
 
-      document.getElementById("scanLocalFolderBtn").addEventListener("click", () => document.getElementById("folderPickerInput").click());
-      document.getElementById("folderPickerInput").addEventListener("change", (e) => handleLocalFolderSelection(e.target.files));
+      document.getElementById("scanLocalFolderBtn").addEventListener("click", async () => {
+        if (typeof window.showDirectoryPicker === "function") {
+          try {
+            const handle = await window.showDirectoryPicker({ mode: "read" });
+            state.repoDirHandle = handle;
+            document.getElementById("repoSummaryText").textContent = "Scanning...";
+            const files = await collectFilesFromDirHandle(handle);
+            await handleLocalFolderSelection(files, handle.name);
+            return;
+          } catch (err) {
+            if (err && err.name === "AbortError") return;
+          }
+        }
+        document.getElementById("folderPickerInput").click();
+      });
+      document.getElementById("folderPickerInput").addEventListener("change", (e) => {
+        state.repoDirHandle = null;
+        handleLocalFolderSelection(e.target.files);
+      });
 
       document.getElementById("repoInspectBtn").addEventListener("click", () => {
         document.getElementById("repoModalBody").innerHTML = `
@@ -2092,6 +2276,32 @@
           </table></div>
         `;
         document.getElementById("repoModal").classList.remove("hidden");
+      });
+
+      // Manual Repo Refresh
+      document.getElementById("repoRefreshBtn").addEventListener("click", async () => {
+        const btn = document.getElementById("repoRefreshBtn");
+        const txt = document.getElementById("repoSummaryText");
+        btn.disabled = true;
+        txt.textContent = "Scanning...";
+
+        try {
+          if (state.repoDirHandle) {
+            const files = await collectFilesFromDirHandle(state.repoDirHandle);
+            await handleLocalFolderSelection(files, state.repoDirHandle.name);
+          } else if (state.repoSourceLabel.startsWith("Scanned Folder")) {
+            txt.textContent = `${state.repoPages.length} Pillar Pages Protected`;
+            document.getElementById("folderPickerInput").click();
+          } else {
+            activateProfile(state.activeProfile);
+            showToast("Local repository scan updated!");
+          }
+        } catch (err) {
+          txt.textContent = `${state.repoPages.length} Pillar Pages Protected`;
+          showToast("Click 📂 Scan Local Folder to grant folder read access.");
+        } finally {
+          btn.disabled = false;
+        }
       });
 
       document.getElementById("oracleMinerBtn").addEventListener("click", () => document.getElementById("oracleModal").classList.remove("hidden"));
