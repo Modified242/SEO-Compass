@@ -54,6 +54,18 @@ def _clean_keyword(raw: str) -> str:
         return ""
     if norm.startswith(("http://", "https://", "www.")) or "site:" in norm:
         return ""
+        
+    # --- PHASE 3: ASTROLOGY TIME-TRAVEL FILTER ---
+    # Automatically upgrade outdated historical years to current/next year
+    import datetime
+    current_year = datetime.datetime.now().year
+    
+    # Check for any year from 2010 to last year
+    for past_year in range(2010, current_year):
+        if str(past_year) in norm:
+            # Replace the old year with the current year
+            norm = norm.replace(str(past_year), str(current_year))
+            
     return norm
 
 

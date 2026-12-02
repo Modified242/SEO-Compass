@@ -32,7 +32,6 @@ FORUM_AND_UGC_DOMAINS = {
 }
 
 MEGA_AUTHORITY_DOMAINS = {
-    "wikipedia.org",
     "nytimes.com",
     "forbes.com",
     "cosmopolitan.com",
@@ -102,6 +101,7 @@ class _ArticleCorpusExtractor(HTMLParser):
         self.bold_terms: list[str] = []
         self.body_chunks: list[str] = []
         self._skip_depth = 0
+        self._halt_parsing = False
         self._in_heading = False
         self._in_bold = False
         self._in_para = False
@@ -111,7 +111,17 @@ class _ArticleCorpusExtractor(HTMLParser):
         self._body_chars = 0
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if getattr(self, '_halt_parsing', False):
+            return
         t = tag.lower()
+        
+        # --- PHASE 3: ACADEMIC JUNK CUTOFF ---
+        # Stop reading the page entirely if we hit a reference block ID/class
+        for k, v in attrs:
+            if v and isinstance(v, str) and any(stop in v.lower() for stop in ["reflist", "references", "bibliography"]):
+                self._halt_parsing = True
+                return
+                
         if t in SKIP_CONTENT_TAGS:
             self._skip_depth += 1
             return
@@ -152,7 +162,7 @@ class _ArticleCorpusExtractor(HTMLParser):
                 self._body_chars += len(txt)
 
     def handle_data(self, data: str) -> None:
-        if self._skip_depth > 0:
+        if getattr(self, '_halt_parsing', False) or self._skip_depth > 0:
             return
         if self._in_heading:
             self._heading_buf.append(data)
