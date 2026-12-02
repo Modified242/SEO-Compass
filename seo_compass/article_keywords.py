@@ -782,3 +782,51 @@ def extract_tfidf_ngrams(text_corpus: str, top_n: int = 20) -> list:
         return [{"keyword": str(k), "score": round(float(s), 4)} for k, s in scores[:top_n]]
     except Exception as e:
         return [{"error": str(e)}]
+
+
+def find_competitive_edge_keywords(top_article: str, competitor_articles: list, top_n: int = 15) -> list:
+    """
+    Compares the #1 ranking article against the baseline (competitors #2-10).
+    Returns the exact 2-word and 3-word phrases that gave the winner its edge.
+    """
+    try:
+        from sklearn.feature_extraction.text import TfidfVectorizer
+    except ImportError:
+        return [{"error": "scikit-learn not installed"}]
+
+    if not top_article or not competitor_articles:
+        return []
+
+    # Merge all lower-ranking competitors into one giant baseline corpus
+    baseline_corpus = " ".join(competitor_articles)
+
+    # Initialize TF-IDF for 2 and 3 word phrases (ignoring common fluff words)
+    vectorizer = TfidfVectorizer(ngram_range=(2, 3), stop_words="english", max_features=2000)
+
+    try:
+        # Document 0 is our Winner. Document 1 is the Losers' Average.
+        tfidf_matrix = vectorizer.fit_transform([top_article, baseline_corpus])
+        feature_names = vectorizer.get_feature_names_out()
+
+        winner_scores = tfidf_matrix[0].toarray()[0]
+        baseline_scores = tfidf_matrix[1].toarray()[0]
+
+        edge_keywords = []
+        for i, phrase in enumerate(feature_names):
+            # Calculate the "Gap": Winner's score minus the Baseline's score
+            edge_score = winner_scores[i] - baseline_scores[i]
+
+            # If the score is highly positive, it means the winner heavily optimized
+            # for this phrase, but the competitors completely missed it.
+            if edge_score > 0.03:
+                edge_keywords.append({
+                    "keyword": str(phrase),
+                    "edge_score": round(float(edge_score), 4),
+                })
+
+        # Sort by the biggest mathematical edge
+        edge_keywords.sort(key=lambda x: x["edge_score"], reverse=True)
+        return edge_keywords[:top_n]
+
+    except Exception as e:
+        return [{"error": str(e)}]
