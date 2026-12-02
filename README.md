@@ -29,7 +29,13 @@
 
 ---
 
-## 🚀 Quickstart
+## 🚀 Two Ways to Use SEO Compass
+
+### Option A — 100% Serverless Website (Zero Terminal / Zero Python Required!)
+- **Live Hosted Web App (GitHub Pages):** Automatically deployed via `.github/workflows/pages.yml` (enable under *Settings → Pages → Source: GitHub Actions* or *Deploy from branch: `main` / `(root)`* for **`https://modified242.github.io/SEO-Compass/`**).
+- **Double-Click Locally (`file://`):** Simply double-click **`index.html`** in Finder/Explorer! It runs 100% in your browser using live Google Chrome Suggest JSONP, CORS-native Wikipedia/Wikimedia 12-month pageview trends, pure-JS Jean Meeus ephemeris, `localStorage` Kanban, and a `📂 Scan Local Folder` HTML/image auditor.
+
+### Option B — Full Async Python Local Server (`run.py`)
 
 ```bash
 git clone https://github.com/Modified242/SEO-Compass.git SEO-Compass

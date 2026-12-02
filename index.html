@@ -1,0 +1,2244 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark" data-profile-theme="mystic">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SEO Compass — Serverless Keyword, Transit &amp; In-Article Content Intelligence</title>
+  <meta name="description" content="100% browser-native SEO keyword research, in-article concept discovery, astronomical transit radar, and Pillar-Safe brief generator.">
+  <style>
+    :root {
+      --bg-base: #0b1120;
+      --bg-hero-glow: #172554;
+      --bg-topbar: rgba(15, 23, 42, 0.9);
+      --bg-subbar: rgba(17, 24, 39, 0.82);
+      --bg-panel: rgba(17, 24, 39, 0.94);
+      --bg-panel-solid: #111827;
+      --bg-elevated: #1e293b;
+      --bg-hover: #263449;
+      --bg-row-hover: rgba(30, 41, 59, 0.48);
+      --bg-backdrop: rgba(2, 6, 23, 0.78);
+      --bg-toggle-off: #334155;
+      --toggle-knob: #ffffff;
+
+      --text-main: #f1f5f9;
+      --text-strong: #ffffff;
+      --text-secondary: #cbd5e1;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+      --text-on-accent: #0f172a;
+      --border: rgba(148, 163, 184, 0.16);
+      --border-strong: rgba(148, 163, 184, 0.28);
+
+      --accent: #f59e0b;
+      --accent-hover: #fbbf24;
+      --accent-soft-bg: rgba(245, 158, 11, 0.16);
+      --accent-soft-border: rgba(245, 158, 11, 0.4);
+      --accent-glow: rgba(245, 158, 11, 0.08);
+
+      --status-cyan: #06b6d4;
+      --status-cyan-text: #67e8f9;
+      --status-cyan-bg: rgba(6, 182, 212, 0.16);
+      --status-cyan-border: rgba(6, 182, 212, 0.36);
+
+      --status-green: #10b981;
+      --status-green-text: #34d399;
+      --status-green-bg: rgba(16, 185, 129, 0.15);
+      --status-green-border: rgba(16, 185, 129, 0.36);
+
+      --status-purple: #a855f7;
+      --status-purple-text: #d8b4fe;
+      --status-purple-bg: rgba(168, 85, 247, 0.16);
+      --status-purple-border: rgba(168, 85, 247, 0.34);
+
+      --status-red: #ef4444;
+      --status-red-text: #fca5a5;
+      --status-red-bg: rgba(239, 68, 68, 0.15);
+      --status-red-border: rgba(239, 68, 68, 0.34);
+
+      --status-muted-bg: rgba(148, 163, 184, 0.13);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+      --radius-sm: 6px;
+      --radius-md: 8px;
+      --radius-lg: 10px;
+      --radius-xl: 12px;
+      --radius-pill: 999px;
+      --shadow: 0 10px 30px rgba(0, 0, 0, 0.32);
+    }
+
+    [data-theme="light"] {
+      --bg-base: #f8fafc;
+      --bg-hero-glow: #e0e7ff;
+      --bg-topbar: rgba(255, 255, 255, 0.92);
+      --bg-subbar: rgba(241, 245, 249, 0.92);
+      --bg-panel: rgba(255, 255, 255, 0.97);
+      --bg-panel-solid: #ffffff;
+      --bg-elevated: #f1f5f9;
+      --bg-hover: #e2e8f0;
+      --bg-row-hover: rgba(226, 232, 240, 0.55);
+      --bg-backdrop: rgba(15, 23, 42, 0.45);
+      --bg-toggle-off: #cbd5e1;
+      --text-main: #0f172a;
+      --text-strong: #020617;
+      --text-secondary: #334155;
+      --text-muted: #475569;
+      --text-dim: #64748b;
+      --border: rgba(15, 23, 42, 0.12);
+      --border-strong: rgba(15, 23, 42, 0.22);
+      --status-cyan-text: #0e7490;
+      --status-green-text: #047857;
+      --status-purple-text: #7e22ce;
+      --status-red-text: #b91c1c;
+      --shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+    }
+
+    [data-profile-theme="ocean"] {
+      --accent: #06b6d4;
+      --accent-hover: #22d3ee;
+      --accent-soft-bg: rgba(6, 182, 212, 0.16);
+      --accent-soft-border: rgba(6, 182, 212, 0.42);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: radial-gradient(circle at top right, var(--bg-hero-glow) 0%, var(--bg-base) 44%);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+
+    .hidden { display: none !important; }
+    .flex-1 { flex: 1; }
+    .flex-between { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .flex-gap-xs { display: flex; gap: 4px; align-items: center; }
+    .flex-gap-sm { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .mt-xs { margin-top: 5px; }
+    .mb-sm { margin-bottom: 12px; }
+    .dim-loading { opacity: 0.45; pointer-events: none; }
+    .text-cyan { color: var(--status-cyan-text); }
+    .text-green { color: var(--status-green-text); }
+    .text-accent { color: var(--accent); }
+    .mono-dim { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); }
+    .muted-note { color: var(--text-muted); font-size: 12.5px; padding: 8px 0; }
+
+    .topbar {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 12px 24px; background: var(--bg-topbar); backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 40; gap: 14px; flex-wrap: wrap;
+    }
+    .topbar-left, .topbar-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-icon { font-size: 24px; }
+    .brand-title { font-weight: 700; font-size: 16px; color: var(--text-strong); display: flex; align-items: center; gap: 8px; }
+    .brand-sub { font-size: 11.5px; color: var(--text-muted); }
+    .profile-selector-wrap { display: flex; align-items: center; gap: 8px; padding-left: 14px; border-left: 1px solid var(--border); }
+
+    .pill-stat {
+      display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px;
+      border-radius: var(--radius-pill); background: var(--bg-elevated); border: 1px solid var(--border);
+      color: var(--text-main); font-size: 12.5px; cursor: pointer;
+    }
+    .pill-stat:hover { border-color: var(--status-cyan); background: var(--bg-hover); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+    .dot-green { background: var(--status-green); box-shadow: 0 0 8px var(--status-green); }
+
+    .toggles-bar { background: var(--bg-subbar); border-bottom: 1px solid var(--border); padding: 9px 24px; }
+    .toggles-inner { max-width: 1440px; margin: 0 auto; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .toggles-label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+
+    .toggle-chip {
+      display: inline-flex; align-items: center; gap: 8px; padding: 5px 11px;
+      border-radius: var(--radius-pill); background: var(--bg-elevated); border: 1px solid var(--border);
+      cursor: pointer; user-select: none; font-size: 12.5px;
+    }
+    .toggle-highlight { border-color: var(--status-green-border); }
+    .toggle-chip input { display: none; }
+    .toggle-slider { width: 28px; height: 16px; background: var(--bg-toggle-off); border-radius: var(--radius-pill); position: relative; transition: background 0.2s; }
+    .toggle-slider::after { content: ""; position: absolute; width: 12px; height: 12px; border-radius: 50%; background: var(--toggle-knob); top: 2px; left: 2px; transition: transform 0.2s; }
+    .toggle-chip input:checked + .toggle-slider { background: var(--status-green); }
+    .toggle-chip input:checked + .toggle-slider::after { transform: translateX(12px); }
+
+    .container { max-width: 1440px; margin: 20px auto 48px; padding: 0 24px; display: flex; flex-direction: column; gap: 18px; }
+    .panel { background: var(--bg-panel); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 18px 20px; box-shadow: var(--shadow); }
+    .panel-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14px; gap: 12px; flex-wrap: wrap; }
+    .panel-title { font-size: 15.5px; font-weight: 700; display: flex; align-items: center; gap: 8px; color: var(--text-strong); }
+    .panel-desc { font-size: 12.5px; color: var(--text-muted); margin-top: 2px; }
+
+    .radar-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(255px, 1fr)); gap: 12px; }
+    .radar-card { background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 12px 14px; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
+    .radar-card:hover { border-color: var(--accent); }
+    .radar-card-top { display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; color: var(--text-muted); }
+    .radar-event-title { font-weight: 600; font-size: 13.5px; color: var(--text-strong); margin-top: 4px; }
+    .radar-card-bottom { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 4px; }
+
+    .search-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .search-input-wrap { flex: 1 1 380px; }
+    .search-input { width: 100%; padding: 11px 14px; border-radius: var(--radius-md); border: 1px solid var(--border-strong); background: var(--bg-base); color: var(--text-main); font-size: 14px; outline: none; }
+    .search-input:focus { border-color: var(--accent); }
+    .deep-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-muted); cursor: pointer; }
+
+    .smart-seeds-bar, .history-bar { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .smart-seeds-title, .history-label { font-size: 12px; font-weight: 600; color: var(--text-muted); }
+    .chips-wrap { display: flex; gap: 8px; flex-wrap: wrap; }
+    .seed-chip { background: var(--bg-elevated); border: 1px solid var(--border); color: var(--text-main); border-radius: var(--radius-pill); padding: 4px 11px; font-size: 12px; cursor: pointer; }
+    .seed-chip:hover { border-color: var(--accent); background: var(--bg-hover); }
+    .chip-meta { opacity: 0.7; font-size: 11px; }
+
+    .btn { border: 1px solid transparent; border-radius: var(--radius-md); padding: 10px 15px; font-weight: 600; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+    .btn:disabled { opacity: 0.55; cursor: wait; }
+    .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: var(--radius-sm); }
+    .btn-xs { padding: 4px 8px; font-size: 11.5px; border-radius: var(--radius-sm); }
+    .btn-primary { background: var(--accent); color: var(--text-on-accent); }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+    .btn-secondary { background: var(--status-cyan-bg); color: var(--status-cyan-text); border-color: var(--status-cyan-border); }
+    .btn-ghost { background: var(--bg-elevated); color: var(--text-main); border-color: var(--border); }
+    .btn-ghost:hover:not(:disabled) { border-color: var(--border-strong); background: var(--bg-hover); }
+
+    .select-control, .input-control, .select-sm, .input-sm { background: var(--bg-base); color: var(--text-main); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); padding: 7px 11px; font-size: 13px; outline: none; }
+    .input-control { width: 100%; }
+
+    .results-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+    .telemetry-stats, .filter-controls { display: flex; gap: 8px; flex-wrap: wrap; }
+    .table-wrap { overflow-x: auto; }
+    .clusters-table { width: 100%; border-collapse: collapse; }
+    .clusters-table th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); padding: 10px 12px; border-bottom: 1px solid var(--border-strong); }
+    .clusters-table td { padding: 13px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    .clusters-table tr:hover td { background: var(--bg-row-hover); }
+    .empty-table-cell { text-align: center; padding: 28px; color: var(--text-muted); }
+    .row-dimmed { opacity: 0.55; }
+
+    .score-pill { display: inline-flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: var(--radius-xl); font-weight: 800; font-size: 16px; border: 1px solid var(--border); }
+    .score-high { background: var(--status-green-bg); color: var(--status-green-text); border-color: var(--status-green-border); }
+    .score-mid { background: var(--accent-soft-bg); color: var(--accent); border-color: var(--accent-soft-border); }
+    .score-low { background: var(--status-muted-bg); color: var(--text-muted); }
+
+    .primary-kw { font-size: 14.5px; font-weight: 700; color: var(--text-strong); }
+    .slug-preview { font-family: var(--font-mono); font-size: 11.5px; color: var(--text-dim); margin-top: 2px; }
+    .variants-wrap { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+    .variant-tag { font-size: 11px; padding: 2px 7px; border-radius: 4px; background: var(--status-muted-bg); color: var(--text-muted); }
+    .variant-question { background: var(--status-purple-bg); color: var(--status-purple-text); }
+    .metric-text-sm { font-size: 12px; color: var(--text-main); }
+    .imported-metric-line { margin-top: 4px; font-size: 11.5px; color: var(--status-cyan-text); }
+    .angle-meta { margin-top: 5px; font-size: 12px; color: var(--text-muted); }
+    .time-meta { font-size: 11.5px; color: var(--text-dim); }
+    .proof-note { font-size: 11px; color: var(--text-muted); margin-top: 3px; }
+    .pillar-links-mini { margin-top: 5px; font-size: 11.5px; color: var(--text-muted); }
+    .action-stack { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+    .sparkline-svg { display: block; margin-top: 5px; }
+
+    .badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: var(--radius-pill); font-size: 11px; font-weight: 600; }
+    .badge-green { background: var(--status-green-bg); color: var(--status-green-text); border: 1px solid var(--status-green-border); }
+    .badge-cyan { background: var(--status-cyan-bg); color: var(--status-cyan-text); border: 1px solid var(--status-cyan-border); }
+    .badge-amber { background: var(--accent-soft-bg); color: var(--accent); border: 1px solid var(--accent-soft-border); }
+    .badge-purple { background: var(--status-purple-bg); color: var(--status-purple-text); border: 1px solid var(--status-purple-border); }
+    .badge-red { background: var(--status-red-bg); color: var(--status-red-text); border: 1px solid var(--status-red-border); }
+    .badge-muted { background: var(--status-muted-bg); color: var(--text-muted); }
+
+    .recommender-panel { border-color: var(--status-green-border); }
+    .rec-cards-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+    .rec-card { background: var(--bg-elevated); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); padding: 14px 16px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; }
+    .rec-card-best { border-color: var(--accent-soft-border); box-shadow: 0 0 22px var(--accent-glow); }
+    .rec-kw-headline { font-size: 16px; font-weight: 800; color: var(--text-strong); margin-top: 6px; }
+    .rec-reason-text { font-size: 12px; color: var(--text-secondary); margin-top: 4px; }
+    .rec-evidence-list { list-style: none; display: flex; flex-direction: column; gap: 4px; padding: 9px 11px; border-radius: var(--radius-sm); background: var(--bg-base); border: 1px solid var(--border); font-size: 11.5px; color: var(--text-muted); }
+    .rec-evidence-list li::before { content: "✓ "; color: var(--status-green); font-weight: 700; }
+    .modifier-radar-bar { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+    .modifier-radar-title { font-size: 12px; font-weight: 700; color: var(--text-main); margin-bottom: 8px; }
+    .modifier-chip { background: var(--status-cyan-bg); border: 1px solid var(--status-cyan-border); color: var(--text-main); border-radius: var(--radius-pill); padding: 4px 11px; font-size: 12px; cursor: pointer; }
+
+    .kanban-grid { display: grid; grid-template-columns: repeat(4, minmax(220px, 1fr)); gap: 12px; overflow-x: auto; }
+    .kanban-col { background: var(--bg-base); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 10px; min-height: 180px; }
+    .kanban-col-header { font-weight: 700; font-size: 12.5px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; color: var(--text-muted); }
+    .col-count { background: var(--bg-elevated); padding: 1px 7px; border-radius: var(--radius-pill); font-size: 11px; }
+    .kanban-cards { display: flex; flex-direction: column; gap: 8px; }
+    .kanban-card { background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px; font-size: 12.5px; }
+    .kanban-card-title { font-weight: 700; color: var(--text-strong); margin-bottom: 4px; }
+    .kanban-card-slug { font-family: var(--font-mono); font-size: 11px; color: var(--text-dim); word-break: break-all; }
+    .kanban-card-note { font-size: 11px; color: var(--status-cyan-text); margin-top: 4px; }
+    .kanban-card-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; gap: 4px; }
+
+    .modal-backdrop { position: fixed; inset: 0; background: var(--bg-backdrop); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; z-index: 90; padding: 20px; }
+    .modal-card { background: var(--bg-panel-solid); border: 1px solid var(--border-strong); border-radius: var(--radius-xl); width: 100%; max-width: 600px; max-height: 88vh; display: flex; flex-direction: column; box-shadow: var(--shadow); }
+    .modal-lg { max-width: 880px; }
+    .modal-xl { max-width: 1040px; }
+    .modal-header { padding: 14px 18px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; color: var(--text-strong); }
+    .modal-close { background: none; border: none; color: var(--text-muted); font-size: 22px; cursor: pointer; }
+    .modal-body { padding: 18px; overflow-y: auto; }
+
+    .brief-loading-banner { padding: 14px 16px; border-radius: var(--radius-md); background: var(--status-cyan-bg); border: 1px solid var(--status-cyan-border); color: var(--status-cyan-text); font-weight: 600; margin-bottom: 14px; }
+    .brief-quick-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+    .brief-meta-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+    .meta-preview-box { background: var(--bg-base); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 10px 12px; font-size: 12.5px; }
+    .meta-preview-title { color: var(--text-strong); font-weight: 600; margin-top: 4px; }
+    .meta-preview-desc { color: var(--text-secondary); margin-top: 4px; }
+    .field-label { display: block; font-size: 12px; font-weight: 600; color: var(--text-muted); margin-bottom: 4px; }
+    .code-box { width: 100%; background: var(--bg-base); color: var(--text-main); border: 1px solid var(--border-strong); border-radius: var(--radius-md); padding: 10px 12px; font-family: var(--font-mono); font-size: 12.5px; line-height: 1.45; resize: vertical; }
+
+    .brief-kw-panel { background: var(--bg-base); border: 1px solid var(--status-green-border); border-radius: var(--radius-lg); padding: 14px 16px; }
+    .brief-kw-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+    .brief-kw-title { font-size: 14.5px; font-weight: 700; color: var(--text-strong); display: flex; align-items: center; gap: 8px; }
+    .brief-kw-sub { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+    .brief-custom-kw-bar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    .brief-kw-buckets { display: grid; grid-template-columns: repeat(3, minmax(250px, 1fr)); gap: 12px; }
+    .brief-bucket-col { background: var(--bg-panel-solid); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 10px 12px; }
+    .brief-bucket-heading { font-size: 12px; font-weight: 700; color: var(--text-strong); margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+    .bucket-sub { font-size: 11px; font-weight: 400; color: var(--text-muted); }
+    .brief-kw-item { display: flex; align-items: flex-start; gap: 8px; padding: 7px 8px; border-radius: var(--radius-sm); border: 1px solid transparent; cursor: pointer; margin-bottom: 4px; }
+    .brief-kw-item:hover { background: var(--bg-elevated); border-color: var(--border); }
+    .brief-kw-item.unchecked { opacity: 0.48; }
+    .brief-kw-item input[type="checkbox"] { margin-top: 3px; accent-color: var(--status-green); cursor: pointer; }
+    .brief-kw-name { font-weight: 700; font-size: 12.5px; color: var(--text-strong); }
+    .brief-kw-proof { font-size: 11px; color: var(--text-muted); line-height: 1.35; margin-top: 2px; }
+
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .modal-footer-btns { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+    .toast-container { position: fixed; bottom: 20px; right: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 120; }
+    .toast { background: var(--bg-elevated); border: 1px solid var(--status-cyan); color: var(--text-strong); padding: 10px 14px; border-radius: var(--radius-md); font-size: 13px; box-shadow: var(--shadow); }
+
+    @media (max-width: 960px) {
+      .kanban-grid { grid-template-columns: 1fr 1fr; }
+      .brief-meta-cards, .form-grid, .brief-kw-buckets { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">🧭</div>
+        <div>
+          <div class="brand-title">SEO Compass <span class="badge badge-green">⚡ Serverless Web App</span></div>
+          <div class="brand-sub">Browser-Native Live Google Suggest, Wikimedia Trends, Ephemeris &amp; In-Article Briefs</div>
+        </div>
+      </div>
+
+      <div class="profile-selector-wrap">
+        <select id="profileSelect" class="select-control" title="Switch Project Profile"></select>
+        <button id="editProfileBtn" class="btn btn-ghost btn-sm">⚙ Profile</button>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <input type="file" id="folderPickerInput" webkitdirectory directory multiple class="hidden">
+      <button id="scanLocalFolderBtn" class="btn btn-secondary btn-sm" title="Select any local website folder on your computer to audit HTML pillar pages &amp; social images right in the browser">📂 Scan Local Folder</button>
+      <button id="repoInspectBtn" class="pill-stat" title="View Protected Pillar Pages &amp; Social Audit">
+        <span class="dot dot-green"></span>
+        <span id="repoSummaryText">28 Pillar Pages Protected</span>
+      </button>
+      <button id="oracleMinerBtn" class="btn btn-ghost btn-sm">🔮 Oracle Miner</button>
+      <button id="csvImportBtn" class="btn btn-ghost btn-sm">📥 CSV</button>
+      <button id="exportD1Btn" class="btn btn-ghost btn-sm" title="Export local state as Cloudflare D1 SQL dump">☁️ D1 Export</button>
+      <button id="themeToggleBtn" class="btn btn-ghost btn-sm">🌓 Theme</button>
+    </div>
+  </header>
+
+  <section class="toggles-bar">
+    <div class="toggles-inner">
+      <span class="toggles-label">Active Modules:</span>
+      <label class="toggle-chip" title="Fetch 12-month Wikimedia readership trend curves &amp; breakout ratios (100% CORS-native)">
+        <input type="checkbox" id="toggleTrends" checked>
+        <span class="toggle-slider"></span>
+        <span class="toggle-text">📈 12m Trend Sparklines</span>
+      </label>
+      <label class="toggle-chip" title="Show Editorial Kanban Board (planned items automatically activate the Duplicate Angle Shield)">
+        <input type="checkbox" id="toggleKanban" checked>
+        <span class="toggle-slider"></span>
+        <span class="toggle-text">📋 Kanban Tracker</span>
+      </label>
+      <label class="toggle-chip" title="Pure-JS Meeus Ephemeris Radar: upcoming New Moons, Full Moons, Ingresses &amp; Mercury Stations">
+        <input type="checkbox" id="toggleAstro" checked>
+        <span class="toggle-slider"></span>
+        <span class="toggle-text">🌙 Astro Celestial Radar</span>
+      </label>
+      <label class="toggle-chip toggle-highlight" title="Hide topics already covered by existing pillar pages or Kanban cards">
+        <input type="checkbox" id="toggleHideCovered" checked>
+        <span class="toggle-slider"></span>
+        <span class="toggle-text">🛡️ Hide Covered Duplicates</span>
+      </label>
+    </div>
+  </section>
+
+  <main class="container">
+    <!-- Celestial Event Radar -->
+    <section id="astroRadarSection" class="panel">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">🌙 Celestial Event Radar <span class="badge badge-amber">Next 75 Days (UTC)</span></h2>
+          <p class="panel-desc">Computed directly in your browser via Jean Meeus orbital mechanics—click any event to research or auto-draft briefs.</p>
+        </div>
+        <button id="autoTransitBriefsBtn" class="btn btn-secondary btn-sm">⚡ Auto-Draft Upcoming Transit Briefs</button>
+      </div>
+      <div id="astroRadarGrid" class="radar-grid"></div>
+    </section>
+
+    <!-- Search Box -->
+    <section class="panel">
+      <div class="search-row">
+        <div class="search-input-wrap">
+          <input
+            type="text"
+            id="seedInput"
+            class="search-input"
+            placeholder="Enter 1–3 seed topics, e.g. new moon in sagittarius, sagittarius tarot card, daily horoscope"
+            autocomplete="off"
+          >
+        </div>
+        <label class="deep-check" title="Query full A–Z alphabet completions per seed">
+          <input type="checkbox" id="deepModeCheck">
+          <span>Deep A–Z</span>
+        </label>
+        <button id="runSearchBtn" class="btn btn-primary">🧭 Discover Angles</button>
+        <button id="smartDiscoverBtn" class="btn btn-secondary">✨ Auto-Find Repo Gaps</button>
+      </div>
+
+      <div id="smartSeedsBar" class="smart-seeds-bar hidden">
+        <span class="smart-seeds-title">Suggested Unwritten Seeds:</span>
+        <div id="smartSeedsList" class="chips-wrap"></div>
+      </div>
+
+      <div id="historyBar" class="history-bar hidden">
+        <span class="history-label">Recent Runs:</span>
+        <div id="historyChips" class="chips-wrap"></div>
+      </div>
+    </section>
+
+    <!-- Spotlight Picks -->
+    <section id="recommendationsSection" class="panel recommender-panel hidden">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">🎯 Data-Backed Article Picks <span class="badge badge-green" id="recEvaluatedBadge">0 Queries Analyzed</span></h2>
+          <p class="panel-desc">Live Google Chrome Suggest relevance weights, dropdown slot ranks, and Pillar-Safe Repo Synergy.</p>
+        </div>
+      </div>
+      <div id="topPicksGrid" class="rec-cards-grid"></div>
+      <div id="modifierRadarBar" class="modifier-radar-bar hidden">
+        <div class="modifier-radar-title">🔬 High-Signal Sub-Topic Modifiers Found Inside This Search:</div>
+        <div id="modifierRadarChips" class="chips-wrap"></div>
+      </div>
+    </section>
+
+    <!-- Clusters Table -->
+    <section id="resultsSection" class="panel hidden">
+      <div class="results-toolbar">
+        <div class="telemetry-stats" id="telemetryStats"></div>
+        <div class="filter-controls">
+          <input type="text" id="tableFilterInput" class="input-sm" placeholder="Filter clusters...">
+          <select id="intentFilterSelect" class="select-sm">
+            <option value="all">All Intents</option>
+            <option value="Question / PAA">Question / PAA</option>
+            <option value="Interactive / Tool Fit">Interactive / Tool Fit</option>
+            <option value="Comparison / Evaluation">Comparison / Evaluation</option>
+            <option value="Informational">Informational</option>
+          </select>
+          <select id="angleFilterSelect" class="select-sm">
+            <option value="all">All Angles</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="clusters-table">
+          <thead>
+            <tr>
+              <th style="width: 80px;">Score</th>
+              <th>Article Cluster &amp; Primary Keyword</th>
+              <th style="width: 195px;">Demand &amp; 12m Trend</th>
+              <th style="width: 165px;">Intent &amp; Angle</th>
+              <th style="width: 220px;">Pillar-Safe Repo Fit</th>
+              <th style="width: 190px; text-align: right;">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="clustersTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Kanban Tracker -->
+    <section id="kanbanSection" class="panel">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">📋 Editorial Kanban Tracker <span class="badge badge-cyan" id="kanbanCountBadge">0 Articles</span></h2>
+          <p class="panel-desc">Persisted in your browser (exportable to Cloudflare D1 SQL). Every card activates the <strong>Duplicate Angle Shield</strong>.</p>
+        </div>
+      </div>
+      <div class="kanban-grid">
+        <div class="kanban-col"><div class="kanban-col-header">💡 Idea <span class="col-count" id="count-idea">0</span></div><div class="kanban-cards" id="col-idea"></div></div>
+        <div class="kanban-col"><div class="kanban-col-header">🗓️ Planned <span class="col-count" id="count-planned">0</span></div><div class="kanban-cards" id="col-planned"></div></div>
+        <div class="kanban-col"><div class="kanban-col-header">✍️ Drafting <span class="col-count" id="count-drafting">0</span></div><div class="kanban-cards" id="col-drafting"></div></div>
+        <div class="kanban-col"><div class="kanban-col-header">🚀 Published <span class="col-count" id="count-published">0</span></div><div class="kanban-cards" id="col-published"></div></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal: SEO Content Brief & In-Article Keyword Recommender -->
+  <div id="briefModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-xl">
+      <div class="modal-header">
+        <h3 id="briefModalTitle">SEO Content Brief &amp; In-Topic Keyword Recommender</h3>
+        <button class="modal-close" data-close="briefModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="briefLoadingBanner" class="brief-loading-banner hidden">
+          🔬 Mining live in-topic concepts via Wikipedia Topic Graph, Domain Knowledge &amp; Google Chrome Suggest JSONP...
+        </div>
+        <div id="briefContentWrap">
+          <div class="brief-quick-bar">
+            <button id="copyPromptBtn" class="btn btn-primary btn-sm">⚡ Copy Antigravity Build Prompt</button>
+            <button id="copyBriefBtn" class="btn btn-secondary btn-sm">📋 Copy Full Markdown Brief</button>
+            <button id="downloadBriefBtn" class="btn btn-ghost btn-sm">⬇ Download .md</button>
+            <button id="briefAddToKanbanBtn" class="btn btn-ghost btn-sm">📌 Save to Kanban (Planned)</button>
+          </div>
+          <div class="brief-meta-cards" id="briefMetaCards"></div>
+
+          <div id="briefArticleKwPanel" class="brief-kw-panel">
+            <div class="brief-kw-header">
+              <div>
+                <div class="brief-kw-title">🎯 Recommended Keywords *Inside* This Article <span class="badge badge-green" id="briefKwCountBadge">0 Selected</span></div>
+                <div class="brief-kw-sub" id="briefKwTelemetry">True subtopics, semantic entities &amp; reader questions (toggle any checkbox to update Brief &amp; Prompt live).</div>
+              </div>
+              <div class="brief-custom-kw-bar">
+                <input type="text" id="customBriefKwInput" class="input-sm" placeholder="Add custom in-topic keyword...">
+                <select id="customBriefKwRole" class="select-sm">
+                  <option value="semantic">Body Entity</option>
+                  <option value="h2">Subtopic &lt;h2&gt;</option>
+                  <option value="faq">FAQ Question</option>
+                </select>
+                <button id="addCustomBriefKwBtn" class="btn btn-ghost btn-xs">+ Add</button>
+              </div>
+            </div>
+            <div id="briefKwBuckets" class="brief-kw-buckets"></div>
+          </div>
+
+          <label class="field-label mt-xs">Ready-to-Paste Antigravity Prompt</label>
+          <textarea id="briefPromptBox" class="code-box" rows="5" readonly></textarea>
+          <label class="field-label mt-xs">Complete Markdown Content Brief (Includes Validated JSON-LD)</label>
+          <textarea id="briefMarkdownBox" class="code-box" rows="14" readonly></textarea>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Protected Repo Pages & Visual Social Audit -->
+  <div id="repoModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-xl">
+      <div class="modal-header">
+        <h3>🛡️ Protected Pillar Pages &amp; Visual Social Audit</h3>
+        <button class="modal-close" data-close="repoModal">&times;</button>
+      </div>
+      <div class="modal-body" id="repoModalBody"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Oracle Q&A Miner -->
+  <div id="oracleModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3>🔮 AI Oracle Conversational Q&amp;A Miner</h3>
+        <button class="modal-close" data-close="oracleModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="panel-desc mb-sm">Mine live conversational mystical questions via Google Suggest JSONP to ground Astro Insight's Seer's Sphere AI Oracle.</p>
+        <div class="flex-gap-sm mb-sm">
+          <input type="text" id="oracleTopicInput" class="input-control" value="temperance tarot" placeholder="e.g. temperance tarot, 444 angel number, saturn return">
+          <button id="runOracleBtn" class="btn btn-primary">🔮 Mine Oracle Queries</button>
+        </div>
+        <div id="oracleResultsWrap"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Profile Settings -->
+  <div id="profileModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>⚙ Project Profile Settings</h3>
+        <button class="modal-close" data-close="profileModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid">
+          <div><label class="field-label">Project Name</label><input type="text" id="profName" class="input-control"></div>
+          <div><label class="field-label">Profile ID</label><input type="text" id="profId" class="input-control"></div>
+          <div><label class="field-label">Canonical Domain</label><input type="text" id="profDomain" class="input-control"></div>
+          <div><label class="field-label">Articles Directory</label><input type="text" id="profBaseDir" class="input-control"></div>
+          <div><label class="field-label">Language (`hl`)</label><input type="text" id="profLang" class="input-control" value="en"></div>
+          <div><label class="field-label">Country (`gl`)</label><input type="text" id="profCountry" class="input-control" value="us"></div>
+          <div>
+            <label class="field-label">Accent Palette</label>
+            <select id="profTheme" class="input-control">
+              <option value="mystic">Mystic Amber &amp; Gold</option>
+              <option value="ocean">Ocean Cyan</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label">Optional Groq / Gemini API Key (Browser-Only)</label>
+            <input type="password" id="profApiKey" class="input-control" placeholder="Optional: gsk_... or AIza...">
+          </div>
+        </div>
+        <div class="modal-footer-btns">
+          <button id="newProfileBlankBtn" class="btn btn-ghost btn-sm">+ Blank Profile</button>
+          <button id="saveProfileBtn" class="btn btn-primary">Save Profile</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: CSV Import -->
+  <div id="csvModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>📥 Import External Keyword CSV</h3>
+        <button class="modal-close" data-close="csvModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="panel-desc mb-sm">Paste or upload CSV/TSV exports from Google Keyword Planner, Ahrefs, or Semrush.</p>
+        <input type="file" id="csvFileInput" accept=".csv,.tsv,.txt" class="mb-sm">
+        <textarea id="csvTextInput" class="code-box" rows="8" placeholder="Keyword,Search Volume,Keyword Difficulty"></textarea>
+        <div class="modal-footer-btns">
+          <button id="runCsvImportBtn" class="btn btn-primary">Import Metrics</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container"></div>
+
+  <script>
+  (function () {
+    "use strict";
+
+    // =========================================================================
+    // 1. CONSTANTS, TAXONOMIES & PRE-LOADED ASTRO-INSIGHT PILLAR MANIFEST
+    // =========================================================================
+
+    const STOPWORDS = new Set([
+      "a","an","and","are","as","at","be","by","can","do","does","for","from","guide",
+      "how","i","in","into","is","it","its","meaning","my","of","on","or","our","should",
+      "the","their","this","to","what","when","where","which","who","why","with","you",
+      "your","astro","insight","astrology","zodiac","sign","signs","free","online","complete"
+    ]);
+
+    const NOISE_WORDS = new Set([
+      "tattoo","tattoos","necklace","jewelry","shirt","merch","poster","wallpaper","pinterest",
+      "reddit","tumblr","tiktok","instagram","youtube","facebook","quora","meme","memes","gif",
+      "png","svg","clipart","pdf","login","cookie","privacy","terms","subscribe","click"
+    ]);
+
+    const ECHO_MODIFIERS = new Set([
+      "free","online","best","good","accurate","real","true","today","now","meaning","meanings",
+      "definition","explained","guide","info","information","article"
+    ]);
+
+    const ZODIAC_SIGNS = [
+      "aries","taurus","gemini","cancer","leo","virgo",
+      "libra","scorpio","sagittarius","capricorn","aquarius","pisces"
+    ];
+    const ZODIAC_WHEEL = ZODIAC_SIGNS.map((s) => s.charAt(0).toUpperCase() + s.slice(1));
+    const PLANETS = ["sun","moon","mercury","venus","mars","jupiter","saturn","uranus","neptune","pluto","chiron"];
+
+    const ANGLE_TAXONOMY = [
+      ["lunar_event", ["new moon","full moon","eclipse","blood moon","supermoon","lunation"]],
+      ["tarot", ["tarot","arcana","temperance","spread","spreads","wands","cups","swords","pentacles","card","cards"]],
+      ["compatibility", ["compatibility","synastry","match","matches","marry","soulmate","dating","love","relationship","relationships","chemistry","best and worst"]],
+      ["horoscope_reading_method", ["how to read","sun or rising","sun vs rising","accurate","accurately","read daily","read your horoscope"]],
+      ["daily_forecast", ["daily horoscope","horoscope today","horoscope tomorrow","weekly horoscope","monthly horoscope"]],
+      ["season_guide", ["season","solstice","equinox","ingress"]],
+      ["placements_big_three", ["sun moon rising","sun moon and rising","big three","moon sign","rising sign","ascendant","stellium","venus in","mars in","mercury in","moon in"]],
+      ["retrograde_transit", ["retrograde","stations direct","transit","transits","return","saturn return"]],
+      ["houses_nodes", ["house","houses","12 houses","north node","south node","lunar nodes"]],
+      ["numerology", ["numerology","angel number","angel numbers","life path","name numerology"]],
+      ["comparison", ["vs","versus","difference between","compared"]],
+      ["checklist_howto", ["checklist","tutorial","step by step","for beginners","beginner","beginners"]]
+    ];
+
+    const ZODIAC_TOPIC_GRAPH = {
+      aries: { core: ["cardinal fire sign","mars rulership","first house of self","spring equinox"], tarot: ["the emperor tarot card","2 of wands","3 of wands","4 of wands"], compatibility: ["libra polar opposite","aries and leo compatibility","mars passion synastry"] },
+      taurus: { core: ["fixed earth sign","venus rulership","second house of values"], tarot: ["the hierophant tarot card","5 of pentacles","6 of pentacles","7 of pentacles"], compatibility: ["scorpio polar opposite","earth sign stability","venus sensual synastry"] },
+      gemini: { core: ["mutable air sign","mercury rulership","third house communication"], tarot: ["the lovers tarot card","8 of swords","9 of swords","10 of swords"], compatibility: ["sagittarius polar opposite","air sign intellectual compatibility"] },
+      cancer: { core: ["cardinal water sign","moon rulership","fourth house home"], tarot: ["the chariot tarot card","2 of cups","3 of cups","4 of cups"], compatibility: ["capricorn polar opposite","water sign emotional depth","moon synastry"] },
+      leo: { core: ["fixed fire sign","sun rulership","fifth house creativity"], tarot: ["strength tarot card","5 of wands","6 of wands","7 of wands"], compatibility: ["aquarius polar opposite","fire sign romance","sun moon synastry"] },
+      virgo: { core: ["mutable earth sign","mercury rulership","sixth house daily rituals"], tarot: ["the hermit tarot card","8 of pentacles","9 of pentacles","10 of pentacles"], compatibility: ["pisces polar opposite","earth and water compatibility"] },
+      libra: { core: ["cardinal air sign","venus rulership","seventh house partnerships"], tarot: ["justice tarot card","2 of swords","3 of swords","4 of swords"], compatibility: ["aries polar opposite","seventh house marriage synastry"] },
+      scorpio: { core: ["fixed water sign","pluto and mars rulership","eighth house transformation"], tarot: ["death tarot card","5 of cups","6 of cups","7 of cups"], compatibility: ["taurus polar opposite","pluto venus karmic synastry"] },
+      sagittarius: {
+        core: ["mutable fire sign","jupiter rulership","ninth house philosophy","the archer centaur"],
+        tarot: ["temperance tarot card","wheel of fortune jupiter","8 of wands","9 of wands","10 of wands","temperance upright and reversed","major arcana xiv","alchemical moderation"],
+        compatibility: ["gemini polar opposite","fire and air sign compatibility","aries and leo matches","venus and mars synastry","moon sign emotional compatibility","freedom in relationships"]
+      },
+      capricorn: { core: ["cardinal earth sign","saturn rulership","tenth house career","winter solstice"], tarot: ["the devil tarot card","2 of pentacles","3 of pentacles","4 of pentacles"], compatibility: ["cancer polar opposite","saturn longevity synastry"] },
+      aquarius: { core: ["fixed air sign","uranus and saturn rulership","eleventh house community"], tarot: ["the star tarot card","5 of swords","6 of swords","7 of swords"], compatibility: ["leo polar opposite","intellectual friendship synastry"] },
+      pisces: { core: ["mutable water sign","neptune and jupiter rulership","twelfth house spirituality"], tarot: ["the moon tarot card","8 of cups","9 of cups","10 of cups"], compatibility: ["virgo polar opposite","neptune soulmate synastry"] }
+    };
+
+    const ANGLE_CONCEPT_SEEDS = {
+      lunar_event: ["new moon intentions ritual","lunar manifestation","planetary aspects transit","rising sign house horoscope","mutable signs impact","releasing vs manifesting"],
+      tarot: ["upright and reversed meaning","rider waite symbolism","golden dawn zodiac decans","major arcana astrology","three card tarot spread","ruling planet tarot card"],
+      compatibility: ["natal chart synastry","moon sign compatibility","venus and mars chemistry","best and worst zodiac matches","polar opposite zodiac sign","seventh house partnership"],
+      horoscope_reading_method: ["whole sign houses","ascendant first house cusp","exact birth time chart","planetary transits by house","sun moon rising big three"],
+      season_guide: ["solar ingress dates","collective astrological energy","horoscope for all 12 zodiac signs","ruling planet transit","seasonal rituals"],
+      placements_big_three: ["sun sign core identity","moon sign emotional world","rising sign ascendant appearance","chart ruler planet","natal stellium meaning"]
+    };
+
+    const DEFAULT_ASTRO_PILLARS = [
+      ...ZODIAC_SIGNS.map((s) => ({ rel_path: `articles/zodiac/${s}.html`, title: `${s.charAt(0).toUpperCase() + s.slice(1)} Zodiac Sign Guide` })),
+      ...["sun","moon","mercury","venus","mars","jupiter","saturn","uranus","neptune","pluto"].map((p) => ({ rel_path: `articles/planets/${p}.html`, title: `${p.charAt(0).toUpperCase() + p.slice(1)} Planetary Force` })),
+      { rel_path: "articles/elements/fire.html", title: "Fire Element Guide" },
+      { rel_path: "articles/elements/earth.html", title: "Earth Element Guide" },
+      { rel_path: "articles/elements/air.html", title: "Air Element Guide" },
+      { rel_path: "articles/elements/water.html", title: "Water Element Guide" },
+      { rel_path: "articles/guides/big-three.html", title: "Sun, Moon & Rising (Big Three)" },
+      { rel_path: "articles/guides/astrological-houses.html", title: "The 12 Astrological Houses" },
+      { rel_path: "articles/guides/retrograde-planets.html", title: "Retrograde Planets Guide" },
+      { rel_path: "articles/guides/saturn-return.html", title: "Saturn Return Guide" },
+      { rel_path: "articles/guides/lunar-nodes.html", title: "North & South Lunar Nodes" },
+      { rel_path: "articles/guides/tarot-spreads.html", title: "3-Card Tarot Spreads" }
+    ];
+
+    const DEFAULT_PROFILES = [
+      {
+        id: "astro-insight",
+        name: "Astro Insight",
+        domain: "https://astroinsight.space",
+        language: "en",
+        country: "us",
+        article_base_dir: "articles",
+        theme: "mystic",
+        central_hub_pages: ["pages/articles.html", "sitemap.xml"],
+        scoring_weights: { demand: 0.40, attainability: 0.30, repo_fit: 0.30 },
+        toggles: { trends_enabled: true, kanban_enabled: true, astro_radar_enabled: true, hide_covered_duplicates: true },
+        interactive_widgets: [
+          { id: "sync", name: "Cosmic Resonance Engine (Natal Synastry)", url: "/#sync", trigger_terms: ["compatibility","synastry","match","matches","love","relationship","dating","marry","venus","mars"], cta_copy: "Test your exact birth-date Moon, Venus & Mars chemistry in the Cosmic Resonance Engine (/#sync)." },
+          { id: "tarot", name: "The Arcana Spread (3-Card Tarot)", url: "/#tarot", trigger_terms: ["tarot","card","cards","arcana","temperance","spread","wands","cups","swords","pentacles"], cta_copy: "Pull a live Past, Present & Future reading right now in The Arcana Spread (/#tarot)." },
+          { id: "core", name: "Celestial Readings (Daily/Weekly/Monthly)", url: "/#core", trigger_terms: ["daily","horoscope","today","weekly","monthly","season","new moon","full moon","transit","retrograde"], cta_copy: "Check your sign's live daily transit & lunar forecast in Celestial Readings (/#core)." }
+        ],
+        seed_suggestions: ["new moon in sagittarius","sagittarius tarot card","sagittarius compatibility","sun vs rising sign horoscope","sagittarius season meaning"]
+      },
+      {
+        id: "generic-starter",
+        name: "Generic Web Project",
+        domain: "https://example.com",
+        language: "en",
+        country: "us",
+        article_base_dir: "blog",
+        theme: "ocean",
+        central_hub_pages: ["blog/index.html", "sitemap.xml"],
+        scoring_weights: { demand: 0.40, attainability: 0.30, repo_fit: 0.30 },
+        toggles: { trends_enabled: true, kanban_enabled: true, astro_radar_enabled: false, hide_covered_duplicates: true },
+        interactive_widgets: [],
+        seed_suggestions: ["technical seo checklist","keyword clustering guide","internal linking strategy"]
+      }
+    ];
+
+    // =========================================================================
+    // 2. BROWSER STORAGE & STATE
+    // =========================================================================
+
+    function lsGet(key, fallback) {
+      try {
+        const raw = localStorage.getItem("seocompass_" + key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch (_) { return fallback; }
+    }
+    function lsSet(key, val) {
+      try { localStorage.setItem("seocompass_" + key, JSON.stringify(val)); } catch (_) {}
+    }
+
+    const state = {
+      profiles: lsGet("profiles", DEFAULT_PROFILES),
+      activeProfile: null,
+      repoPages: [],
+      repoSourceLabel: "Built-in Astro-Insight Manifest",
+      clusters: [],
+      recommendations: null,
+      lastTelemetry: null,
+      kanbanByProfile: lsGet("kanban", {}),
+      importedMetrics: lsGet("csv_metrics", {}),
+      historyByProfile: lsGet("history", {}),
+      articleKeywordsCache: {},
+      activeBriefCluster: null,
+      activeBriefData: null,
+      colorMode: localStorage.getItem("seo_compass_theme") || "dark",
+      apiKey: localStorage.getItem("seo_compass_llm_key") || ""
+    };
+
+    function escapeHtml(val) {
+      return String(val ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
+
+    function showToast(msg) {
+      const c = document.getElementById("toastContainer");
+      const el = document.createElement("div");
+      el.className = "toast";
+      el.textContent = msg;
+      c.appendChild(el);
+      setTimeout(() => el.remove(), 3400);
+    }
+
+    function downloadTextFile(filename, text, mime) {
+      const blob = new Blob([text], { type: mime || "text/plain;charset=utf-8" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      a.click();
+    }
+
+    // =========================================================================
+    // 3. ANGLE FINGERPRINTING & PILLAR-SAFE DUPLICATE SHIELD
+    // =========================================================================
+
+    function stemWord(w) {
+      if (w.length > 4 && w.endsWith("ies")) return w.slice(0, -3) + "y";
+      if (w.length > 4 && w.endsWith("es") && !/(ses|xes|zes)$/.test(w)) return w.slice(0, -1);
+      if (w.length > 3 && w.endsWith("s") && !/(ss|us|is)$/.test(w)) return w.slice(0, -1);
+      return w;
+    }
+
+    function tokenizeMeaningful(text) {
+      return text.toLowerCase().replace(/[^a-z0-9\s]+/g, " ").split(/\s+/).filter((w) => w.length >= 2 && !STOPWORDS.has(w));
+    }
+
+    function extractTimeframe(text) {
+      const low = text.toLowerCase();
+      const months = ["january","february","march","april","may","june","july","august","september","october","november","december"];
+      const ym = low.match(/\b(202[5-9]|203[0-2])\b/);
+      const fm = months.find((m) => new RegExp(`\\b${m}\\b`).test(low)) || "";
+      if (fm && ym) return `${fm}-${ym[1]}`;
+      if (ym) return ym[1];
+      if (fm) return fm;
+      return "evergreen";
+    }
+
+    function classifyAngle(text) {
+      const norm = text.toLowerCase().replace(/[^a-z0-9\s]+/g, " ").replace(/\s+/g, " ").trim();
+      const tokens = new Set(norm.split(" "));
+      for (const [angleName, phrases] of ANGLE_TAXONOMY) {
+        for (const phr of phrases) {
+          if (phr.includes(" ") ? norm.includes(phr) : tokens.has(phr)) return angleName;
+        }
+      }
+      return "core_pillar_traits";
+    }
+
+    function extractEntities(text) {
+      const low = text.toLowerCase().replace(/[^a-z0-9\s]+/g, " ");
+      const tokens = low.split(/\s+/).filter((t) => t.length > 2);
+      const tset = new Set(tokens);
+      const ents = [];
+      for (const s of ZODIAC_SIGNS) if (tset.has(s)) ents.push(s);
+      for (const p of PLANETS) {
+        if (tset.has(p)) {
+          if ((p === "sun" || p === "moon") && /(new moon|full moon|sun or rising|sun vs rising|sun moon)/.test(low)) continue;
+          ents.push(p);
+        }
+      }
+      if (ents.length) return ents;
+      const generic = tokens.filter((t) => !STOPWORDS.has(t) && !/^202\d$/.test(t) && !["daily","weekly","monthly","today","horoscope","season","tarot","card","compatibility","synastry"].includes(t));
+      return generic.length ? Array.from(new Set(generic)).slice(0, 2) : ["general"];
+    }
+
+    function computeAngleFingerprint(text) {
+      const entities = extractEntities(text);
+      const angle = classifyAngle(text);
+      const timeframe = extractTimeframe(text);
+      return { entities, angle, timeframe, fingerprint: `${entities.join("+")}::${angle}::${timeframe}` };
+    }
+
+    function buildDefaultAstroPages() {
+      return DEFAULT_ASTRO_PILLARS.map((p) => {
+        const stemTxt = p.rel_path.split("/").pop().replace(".html", "").replace(/-/g, " ");
+        const fp = computeAngleFingerprint(`${stemTxt} ${p.title}`);
+        return {
+          rel_path: p.rel_path,
+          url_path: "/" + p.rel_path,
+          title: p.title,
+          h2s: [],
+          json_ld_count: 1,
+          social_score: 90,
+          aspect_label: "Manifest Default",
+          ...fp
+        };
+      });
+    }
+
+    function evaluateRepoFit(kw, profile) {
+      const candFp = computeAngleFingerprint(kw);
+      const candEnts = new Set(candFp.entities);
+      const kanbanList = state.kanbanByProfile[profile.id] || [];
+      let dupPage = null;
+      const pillars = [];
+
+      for (const page of state.repoPages) {
+        if (page.fingerprint === candFp.fingerprint && !candEnts.has("general")) {
+          dupPage = page;
+          break;
+        }
+        const shared = page.entities.some((e) => candEnts.has(e) && e !== "general");
+        const guideMatch =
+          (candFp.angle === "tarot" && page.rel_path.includes("tarot")) ||
+          (["placements_big_three","horoscope_reading_method"].includes(candFp.angle) && page.rel_path.includes("big-three")) ||
+          (candEnts.has("sagittarius") && (page.rel_path.includes("jupiter") || page.rel_path.includes("fire")));
+        if (shared || guideMatch) {
+          pillars.push({ rel_path: page.rel_path, title: page.title });
+        }
+      }
+
+      const dupKanban = kanbanList.find((k) => (k.fingerprint === candFp.fingerprint && !candEnts.has("general")) || k.primary_keyword === kw);
+      const lowKw = kw.toLowerCase();
+      const matchedWidgets = (profile.interactive_widgets || []).filter((w) => (w.trigger_terms || []).some((t) => lowKw.includes(t)));
+      const uniquePillars = pillars.slice(0, 5);
+
+      if (dupPage) {
+        return { status: "already_covered", badge: `Covered by ${dupPage.rel_path}`, fit_score: 8, ...candFp, pillar_links: uniquePillars, matched_widgets: matchedWidgets };
+      }
+      if (dupKanban) {
+        return { status: "in_kanban", badge: `In Kanban (${dupKanban.status})`, fit_score: 15, ...candFp, pillar_links: uniquePillars, matched_widgets: matchedWidgets };
+      }
+      if (uniquePillars.length || matchedWidgets.length) {
+        const fitScore = Math.min(100, 70 + Math.min(18, uniquePillars.length * 6) + Math.min(12, matchedWidgets.length * 8));
+        return { status: "fresh_spinoff", badge: "Fresh Spin-Off Angle", fit_score: fitScore, ...candFp, pillar_links: uniquePillars, matched_widgets: matchedWidgets };
+      }
+      return { status: "new_topic", badge: "New Topic Cluster", fit_score: 65, ...candFp, pillar_links: [], matched_widgets: matchedWidgets };
+    }
+
+    // =========================================================================
+    // 4. LIVE BROWSER-NATIVE GOOGLE CHROME SUGGEST (JSONP) & WIKIMEDIA TRENDS
+    // =========================================================================
+
+    let jsonpCounter = 0;
+    function fetchGoogleSuggestJsonp(query, lang, country, timeoutMs = 4200) {
+      return new Promise((resolve) => {
+        const cbName = "__seoCompassSuggestCb_" + (++jsonpCounter) + "_" + Math.floor(Math.random() * 1e6);
+        const script = document.createElement("script");
+        let settled = false;
+
+        const cleanup = () => {
+          try { delete window[cbName]; } catch (_) { window[cbName] = undefined; }
+          if (script.parentNode) script.parentNode.removeChild(script);
+        };
+
+        const timer = setTimeout(() => {
+          if (!settled) { settled = true; cleanup(); resolve([]); }
+        }, timeoutMs);
+
+        window[cbName] = function (payload) {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          cleanup();
+          try {
+            const sugs = Array.isArray(payload[1]) ? payload[1] : [];
+            const meta = (payload[4] && typeof payload[4] === "object") ? payload[4] : {};
+            const rels = Array.isArray(meta["google:suggestrelevance"]) ? meta["google:suggestrelevance"] : [];
+            const types = Array.isArray(meta["google:suggesttype"]) ? meta["google:suggesttype"] : [];
+            const rows = [];
+            for (let i = 0; i < sugs.length; i++) {
+              const kw = String(sugs[i] || "").replace(/<[^>]+>/g, "").trim().toLowerCase().replace(/\s+/g, " ");
+              if (kw.length < 3 || kw.length > 110 || kw.startsWith("http")) continue;
+              if (types[i] === "NAVIGATION") continue;
+              const rel = typeof rels[i] === "number" ? rels[i] : Math.max(450, 950 - i * 60);
+              rows.push({ keyword: kw, chrome_relevance: rel, rank_position: i + 1 });
+            }
+            resolve(rows);
+          } catch (_) { resolve([]); }
+        };
+
+        script.onerror = () => {
+          if (!settled) { settled = true; clearTimeout(timer); cleanup(); resolve([]); }
+        };
+
+        const params = new URLSearchParams({
+          client: "chrome",
+          hl: lang || "en",
+          gl: country || "us",
+          q: query,
+          jsonp: cbName
+        });
+        script.src = "https://suggestqueries.google.com/complete/search?" + params.toString();
+        document.head.appendChild(script);
+      });
+    }
+
+    async function runPromptBatchBrowser(prompts, lang, country) {
+      const aggregated = {};
+      let succeeded = 0;
+      const chunkSize = 8;
+      for (let i = 0; i < prompts.length; i += chunkSize) {
+        const slice = prompts.slice(i, i + chunkSize);
+        const batchOut = await Promise.all(slice.map(([q]) => fetchGoogleSuggestJsonp(q, lang, country)));
+        batchOut.forEach((rows, idx) => {
+          const kind = slice[idx][1];
+          if (rows.length > 0) succeeded++;
+          rows.forEach((r) => {
+            const adjRel = (kind === "direct" || kind === "direct_space" || kind === "core_direct") ? r.chrome_relevance : Math.round(r.chrome_relevance * 0.88);
+            if (!aggregated[r.keyword]) {
+              aggregated[r.keyword] = { keyword: r.keyword, chrome_relevance: adjRel, hit_count: 1, best_rank: r.rank_position };
+            } else {
+              aggregated[r.keyword].chrome_relevance = Math.max(aggregated[r.keyword].chrome_relevance, adjRel);
+              aggregated[r.keyword].hit_count += 1;
+              aggregated[r.keyword].best_rank = Math.min(aggregated[r.keyword].best_rank, r.rank_position);
+            }
+          });
+        });
+      }
+      const list = Object.values(aggregated);
+      list.forEach((item) => {
+        const baseNorm = Math.min(92, Math.max(12, (item.chrome_relevance - 420) / 8.8));
+        const hitBonus = Math.min(14, (item.hit_count - 1) * 3.5);
+        item.suggest_score = Math.round(Math.min(100, baseNorm + hitBonus) * 10) / 10;
+      });
+      list.sort((a, b) => b.suggest_score - a.suggest_score || b.chrome_relevance - a.chrome_relevance);
+      return { keywords: list, succeeded };
+    }
+
+    async function fetchWikimedia12mSparkline(keyword) {
+      // 100% CORS-enabled (`origin=*` + Wikimedia Pageviews REST API) 12-month human readership trend!
+      try {
+        const searchUrl = `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(keyword)}&srlimit=1&format=json&origin=*`;
+        const sResp = await fetch(searchUrl);
+        const sJson = await sResp.json();
+        const hit = sJson?.query?.search?.[0];
+        if (!hit || !hit.title) return null;
+
+        const now = new Date();
+        const endYear = now.getUTCFullYear();
+        const endMonth = String(now.getUTCMonth() + 1).padStart(2, "0");
+        const startYear = endYear - 1;
+        const articleTitle = encodeURIComponent(hit.title.replace(/ /g, "_"));
+        const pvUrl = `https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/en.wikipedia/all-access/user/${articleTitle}/monthly/${startYear}${endMonth}0100/${endYear}${endMonth}0100`;
+        const pvResp = await fetch(pvUrl);
+        if (!pvResp.ok) return null;
+        const pvJson = await pvResp.json();
+        const views = (pvJson.items || []).map((it) => Number(it.views || 0));
+        if (views.length < 3) return null;
+        const avg = views.reduce((a, b) => a + b, 0) / views.length;
+        const last = views[views.length - 1];
+        const ratio = avg > 0 ? last / avg : 1;
+        const badge = ratio >= 1.25 ? `Rising (+${Math.round((ratio - 1) * 100)}%)` : ratio <= 0.8 ? "Cooling" : "Steady";
+        const dir = ratio >= 1.25 ? "rising" : ratio <= 0.8 ? "declining" : "stable";
+        return { sparkline: views.slice(-12), momentum_ratio: ratio, trend_badge: badge, trend_direction: dir, wiki_title: hit.title };
+      } catch (_) { return null; }
+    }
+
+    // =========================================================================
+    // 5. PURE-JS JEAN MEEUS ASTRONOMICAL EPHEMERIS RADAR
+    // =========================================================================
+
+    function toJulianDay(dateObj) {
+      let y = dateObj.getUTCFullYear();
+      let m = dateObj.getUTCMonth() + 1;
+      const d = dateObj.getUTCDate() + (dateObj.getUTCHours() + dateObj.getUTCMinutes() / 60) / 24;
+      if (m <= 2) { y -= 1; m += 12; }
+      const a = Math.floor(y / 100);
+      const b = 2 - a + Math.floor(a / 4);
+      return Math.floor(365.25 * (y + 4716)) + Math.floor(30.6001 * (m + 1)) + d + b - 1524.5;
+    }
+
+    function solarLongitudeDeg(dt) {
+      const t = (toJulianDay(dt) - 2451545.0) / 36525.0;
+      const l0 = ((280.46646 + 36000.76983 * t + 0.0003032 * t * t) % 360 + 360) % 360;
+      const m = ((357.52911 + 35999.05029 * t) % 360) * Math.PI / 180;
+      const c = (1.914602 - 0.004817 * t) * Math.sin(m) + 0.019993 * Math.sin(2 * m) + 0.000289 * Math.sin(3 * m);
+      return ((l0 + c - 0.00569) % 360 + 360) % 360;
+    }
+
+    function lunarLongitudeDeg(dt) {
+      const t = (toJulianDay(dt) - 2451545.0) / 36525.0;
+      const lp = ((218.3164477 + 481267.88123421 * t) % 360 + 360) % 360;
+      const d = ((297.8501921 + 445267.1114034 * t) % 360) * Math.PI / 180;
+      const m = ((357.5291092 + 35999.0502909 * t) % 360) * Math.PI / 180;
+      const mp = ((134.9633964 + 477198.8675055 * t) % 360) * Math.PI / 180;
+      const f = ((93.2720950 + 483202.0175233 * t) % 360) * Math.PI / 180;
+      const corr = 6.288774 * Math.sin(mp) + 1.274027 * Math.sin(2 * d - mp) + 0.658314 * Math.sin(2 * d) + 0.213618 * Math.sin(2 * mp) - 0.185116 * Math.sin(m) - 0.114332 * Math.sin(2 * f);
+      return ((lp + corr) % 360 + 360) % 360;
+    }
+
+    function signedAngleDiff(a, b) {
+      const diff = ((a - b) % 360 + 360) % 360;
+      return diff >= 180 ? diff - 360 : diff;
+    }
+
+    function computeUpcomingCelestialEvents(daysAhead = 75) {
+      const now = new Date();
+      const anchor = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0));
+      const stepMs = 6 * 3600 * 1000;
+      const steps = Math.floor((daysAhead * 24) / 6);
+      const events = [];
+
+      let prevT = anchor;
+      let prevNew = signedAngleDiff(lunarLongitudeDeg(prevT) - solarLongitudeDeg(prevT), 0);
+      let prevFull = signedAngleDiff(lunarLongitudeDeg(prevT) - solarLongitudeDeg(prevT), 180);
+      let prevSunIdx = Math.floor(solarLongitudeDeg(prevT) / 30) % 12;
+
+      const monthNames = ["january","february","march","april","may","june","july","august","september","october","november","december"];
+
+      for (let i = 1; i <= steps; i++) {
+        const curT = new Date(anchor.getTime() + i * stepMs);
+        const curNew = signedAngleDiff(lunarLongitudeDeg(curT) - solarLongitudeDeg(curT), 0);
+        if (prevNew < 0 && curNew >= 0 && Math.abs(curNew - prevNew) < 90) {
+          const lon = lunarLongitudeDeg(curT);
+          const sign = ZODIAC_WHEEL[Math.floor(lon / 30) % 12];
+          const deg = Math.round(lon % 30) % 30;
+          const daysAway = Math.max(0, Math.floor((curT - now) / 86400000));
+          const my = `${monthNames[curT.getUTCMonth()]} ${curT.getUTCFullYear()}`;
+          events.push({
+            event_type: "New Moon",
+            title: `New Moon in ${sign} (${deg}° ${sign})`,
+            date: curT.toISOString().slice(0, 10),
+            days_away: daysAway,
+            urgency: daysAway <= 21 ? "high" : daysAway <= 42 ? "medium" : "low",
+            window_badge: daysAway <= 21 ? "Publish Now (Peak Window)" : daysAway <= 42 ? "Early Prep" : "Horizon",
+            recommended_seed: `new moon in ${sign.toLowerCase()} ${my}`
+          });
+        }
+
+        const curFull = signedAngleDiff(lunarLongitudeDeg(curT) - solarLongitudeDeg(curT), 180);
+        if (prevFull < 0 && curFull >= 0 && Math.abs(curFull - prevFull) < 90) {
+          const lon = lunarLongitudeDeg(curT);
+          const sign = ZODIAC_WHEEL[Math.floor(lon / 30) % 12];
+          const deg = Math.round(lon % 30) % 30;
+          const daysAway = Math.max(0, Math.floor((curT - now) / 86400000));
+          const my = `${monthNames[curT.getUTCMonth()]} ${curT.getUTCFullYear()}`;
+          events.push({
+            event_type: "Full Moon",
+            title: `Full Moon in ${sign} (${deg}° ${sign})`,
+            date: curT.toISOString().slice(0, 10),
+            days_away: daysAway,
+            urgency: daysAway <= 21 ? "high" : daysAway <= 42 ? "medium" : "low",
+            window_badge: daysAway <= 21 ? "Publish Now (Peak Window)" : daysAway <= 42 ? "Early Prep" : "Horizon",
+            recommended_seed: `full moon in ${sign.toLowerCase()} ${my}`
+          });
+        }
+
+        const curSunIdx = Math.floor(solarLongitudeDeg(curT) / 30) % 12;
+        if (curSunIdx !== prevSunIdx) {
+          const sign = ZODIAC_WHEEL[curSunIdx];
+          const daysAway = Math.max(0, Math.floor((curT - now) / 86400000));
+          events.push({
+            event_type: "Season Ingress",
+            title: `${sign} Season Begins`,
+            date: curT.toISOString().slice(0, 10),
+            days_away: daysAway,
+            urgency: daysAway <= 21 ? "high" : daysAway <= 42 ? "medium" : "low",
+            window_badge: daysAway <= 21 ? "Publish Now (Peak Window)" : daysAway <= 42 ? "Early Prep" : "Horizon",
+            recommended_seed: `${sign.toLowerCase()} season ${curT.getUTCFullYear()}`
+          });
+        }
+
+        prevT = curT; prevNew = curNew; prevFull = curFull; prevSunIdx = curSunIdx;
+      }
+      return events;
+    }
+
+    // =========================================================================
+    // 6. CLUSTERING, SCORING & TRUE IN-ARTICLE TOPIC KEYWORD ENGINE
+    // =========================================================================
+
+    function classifyIntent(kw) {
+      const low = kw.trim().toLowerCase();
+      if (/^(how|what|why|when|where|who|which|should|can|does|do|is|are|will)\b/.test(low) || low.includes("?")) {
+        return { intent: "Question / PAA", funnel: "Top-of-Funnel (Snippet Target)" };
+      }
+      if (/\b(calculator|chart|spread|generator|reading|test|quiz|check|compatibility)\b/.test(low)) {
+        return { intent: "Interactive / Tool Fit", funnel: "Mid-Funnel (Widget Bridge)" };
+      }
+      if (/\b(vs|versus|difference|compared|best|worst|matches)\b/.test(low)) {
+        return { intent: "Comparison / Evaluation", funnel: "Mid-Funnel (Comparison)" };
+      }
+      return { intent: "Informational", funnel: "Top-of-Funnel (Awareness)" };
+    }
+
+    function computeAttainability(kw, intentLabel) {
+      const wc = kw.trim().split(/\s+/).length;
+      let score = wc <= 1 ? 18 : wc === 2 ? 38 : wc === 3 ? 64 : wc <= 7 ? 84 : 78;
+      if (intentLabel === "Question / PAA") score += 10;
+      else if (intentLabel === "Interactive / Tool Fit") score += 6;
+      if (/\b202[6-9]\b/.test(kw) || /\b(january|february|march|april|may|june|july|august|september|october|november|december)\b/i.test(kw)) score += 10;
+      return Math.min(100, score);
+    }
+
+    function buildSuggestedSlug(pk, angle, profile) {
+      const baseDir = profile.article_base_dir || "articles";
+      const subMap = { lunar_event: "transits", retrograde_transit: "transits", tarot: "tarot", compatibility: "compatibility", season_guide: "seasons" };
+      const sub = subMap[angle] || "guides";
+      const tail = pk.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").split("-").slice(0, 8).join("-");
+      return `${baseDir}/${sub}/${tail}.html`;
+    }
+
+    async function clusterAndScoreBrowser(rawKeywords, seeds, profile) {
+      const buckets = {};
+      const allRels = rawKeywords.map((r) => r.chrome_relevance || 600).sort((a, b) => a - b);
+      const totalRaw = Math.max(1, allRels.length);
+
+      rawKeywords.forEach((row) => {
+        const fp = computeAngleFingerprint(row.keyword);
+        const intentInfo = classifyIntent(row.keyword);
+        const wc = row.keyword.split(/\s+/).length;
+        const lenFit = (wc >= 3 && wc <= 6) ? 100 : wc === 7 ? 92 : wc === 2 ? 58 : 30;
+        const rankScore = Math.max(20, 100 - ((row.best_rank || 5) - 1) * 9);
+        const selScore = Math.min(100, Math.round((row.suggest_score * 0.54 + lenFit * 0.24 + rankScore * 0.22 + (intentInfo.intent === "Question / PAA" ? -3 : 2)) * 10) / 10);
+        const enriched = { ...row, fp, intentInfo, selection_score: selScore };
+        (buckets[fp.fingerprint] = buckets[fp.fingerprint] || []).push(enriched);
+      });
+
+      const clusters = Object.entries(buckets).map(([ckey, members]) => {
+        members.sort((a, b) => b.selection_score - a.selection_score || b.chrome_relevance - a.chrome_relevance);
+        const primary = members[0];
+        const questions = members.slice(1).filter((m) => m.intentInfo.intent === "Question / PAA").map((m) => m.keyword).slice(0, 6);
+        const supporting = members.slice(1).filter((m) => m.intentInfo.intent !== "Question / PAA").map((m) => m.keyword).slice(0, 8);
+        const repoFit = evaluateRepoFit(primary.keyword, profile);
+        const attain = computeAttainability(primary.keyword, primary.intentInfo.intent);
+        const imp = state.importedMetrics[primary.keyword] || {};
+
+        const higherCnt = allRels.filter((v) => v > primary.chrome_relevance).length;
+        const topPct = Math.min(99, Math.max(1, Math.round(((higherCnt + 1) / totalRaw) * 100)));
+
+        const w = profile.scoring_weights || { demand: 0.4, attainability: 0.3, repo_fit: 0.3 };
+        let opp = Math.round((primary.suggest_score * w.demand + attain * w.attainability + repoFit.fit_score * w.repo_fit) * 10) / 10;
+        if (repoFit.status === "already_covered") opp = Math.min(opp, 28);
+        if (repoFit.status === "in_kanban") opp = Math.min(opp, 35);
+
+        return {
+          cluster_key: ckey,
+          cluster_title: primary.keyword.replace(/\b\w/g, (c) => c.toUpperCase()),
+          primary_keyword: primary.keyword,
+          supporting_keywords: supporting,
+          question_keywords: questions,
+          member_count: members.length,
+          opportunity_score: opp,
+          demand_score: primary.suggest_score,
+          chrome_relevance: primary.chrome_relevance,
+          best_rank: primary.best_rank,
+          hit_count: primary.hit_count,
+          relevance_top_pct: topPct,
+          attainability_score: attain,
+          intent: primary.intentInfo.intent,
+          funnel: primary.intentInfo.funnel,
+          angle: repoFit.angle,
+          timeframe: repoFit.timeframe,
+          fingerprint: repoFit.fingerprint,
+          repo_status: repoFit.status,
+          repo_badge: repoFit.badge,
+          pillar_links: repoFit.pillar_links,
+          matched_widgets: repoFit.matched_widgets,
+          suggested_slug: buildSuggestedSlug(primary.keyword, repoFit.angle, profile),
+          imported_volume: imp.volume || "",
+          imported_kd: imp.kd || "",
+          trend_badge: "Google Suggest Signal",
+          trend_direction: "neutral",
+          sparkline: [],
+          primary_recommendation_proof: members.length > 1
+            ? `Selected #1 of ${members.length} variants (Slot #${primary.best_rank}, Chrome Rel ${primary.chrome_relevance})`
+            : `Slot #${primary.best_rank}, Chrome Rel ${primary.chrome_relevance}`
+        };
+      });
+
+      clusters.sort((a, b) => b.opportunity_score - a.opportunity_score);
+
+      // Optional 12-month Wikimedia readership trend sparklines for top 6 clusters
+      if (document.getElementById("toggleTrends").checked) {
+        const topForTrends = clusters.filter((c) => c.repo_status !== "already_covered").slice(0, 6);
+        const wikiTrends = await Promise.all(topForTrends.map((c) => fetchWikimedia12mSparkline(c.primary_keyword)));
+        topForTrends.forEach((c, idx) => {
+          const wt = wikiTrends[idx];
+          if (wt) {
+            c.sparkline = wt.sparkline;
+            c.trend_badge = wt.trend_badge;
+            c.trend_direction = wt.trend_direction;
+          }
+        });
+      }
+
+      // Build Top 3 Picks & Sub-Topic Modifier Radar
+      const eligible = clusters.filter((c) => c.repo_status !== "already_covered" && c.repo_status !== "in_kanban");
+      const pool = eligible.length ? eligible : clusters;
+      const topPicks = pool.slice(0, 3).map((c, idx) => ({
+        badge_title: idx === 0 ? "🥇 #1 Best Overall Keyword" : idx === 1 ? "⚡ Runner-Up Angle" : "🔥 High Demand Angle",
+        primary_keyword: c.primary_keyword,
+        opportunity_score: c.opportunity_score,
+        headline_reason: `Opportunity Score ${c.opportunity_score}/100 (${c.repo_badge}).`,
+        evidence_points: [
+          `Demand: Top ${c.relevance_top_pct}% of ${totalRaw} queries (Chrome Rel ${c.chrome_relevance}, Slot #${c.best_rank})`,
+          `Specificity: ${c.primary_keyword.split(" ").length}-word ${c.intent} (${c.attainability_score}/100 attainability)`,
+          `Repo Synergy: ${c.repo_badge} · ${c.pillar_links.length} upward pillar link(s)`
+        ]
+      }));
+
+      const seedTokens = new Set(seeds.join(" ").toLowerCase().split(/\W+/));
+      const modStats = {};
+      rawKeywords.forEach((r) => {
+        const toks = new Set(tokenizeMeaningful(r.keyword).filter((t) => t.length >= 3 && !seedTokens.has(t)));
+        toks.forEach((t) => {
+          if (!modStats[t]) modStats[t] = { modifier: t, query_count: 0, rel_sum: 0, best_example: r.keyword };
+          modStats[t].query_count += 1;
+          modStats[t].rel_sum += r.chrome_relevance;
+        });
+      });
+      const modRadar = Object.values(modStats)
+        .filter((m) => m.query_count >= 2)
+        .map((m) => ({
+          modifier: m.modifier,
+          query_count: m.query_count,
+          avg_relevance: Math.round(m.rel_sum / m.query_count),
+          drilldown_seed: `${seeds[0]} ${m.modifier}`,
+          best_example: m.best_example
+        }))
+        .sort((a, b) => (b.query_count * b.avg_relevance) - (a.query_count * a.avg_relevance))
+        .slice(0, 10);
+
+      return { clusters, recommendations: { total_evaluated_queries: totalRaw, top_picks: topPicks, modifier_radar: modRadar } };
+    }
+
+    // =========================================================================
+    // 7. TRUE IN-ARTICLE TOPIC KEYWORD DISCOVERY (ANTI-ECHO + WIKIPEDIA + SUGGEST)
+    // =========================================================================
+
+    function isEchoOrNoise(cand, pkClean, pkStems) {
+      const low = cand.trim().toLowerCase();
+      if (!low || low === pkClean) return true;
+      const words = low.split(/\s+/);
+      if (words.length < 2 || words.length > 10) return true;
+      if (words.some((w) => NOISE_WORDS.has(w))) return true;
+      const mWords = tokenizeMeaningful(low);
+      if (!mWords.length) return true;
+      const cStems = new Set(mWords.map(stemWord));
+      const extras = Array.from(cStems).filter((s) => !pkStems.has(s));
+      if (!extras.length) return true;
+      const nonTrivial = extras.filter((s) => !ECHO_MODIFIERS.has(s));
+      if (!nonTrivial.length && !/^(how|why|what|when|which|should|can)\b/.test(low)) return true;
+      return false;
+    }
+
+    async function fetchWikipediaTopicConcepts(pkClean, pkStems) {
+      // Universal CORS-native (`origin=*`) topical entity & subtopic extractor for ANY subject!
+      const concepts = {};
+      try {
+        const url = `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(pkClean)}&srlimit=6&format=json&origin=*`;
+        const resp = await fetch(url);
+        const data = await resp.json();
+        const hits = data?.query?.search || [];
+        hits.forEach((h) => {
+          const cleanTitle = String(h.title || "").replace(/\([^)]*\)/g, "").trim().toLowerCase();
+          if (cleanTitle.split(/\s+/).length >= 2 && cleanTitle.split(/\s+/).length <= 5 && !isEchoOrNoise(cleanTitle, pkClean, pkStems)) {
+            concepts[cleanTitle] = { phrase: cleanTitle, origin: "wiki_entity", proof_tag: "Wikipedia Topic Entity" };
+          }
+          const snippet = String(h.snippet || "").replace(/<[^>]+>/g, " ").toLowerCase();
+          const clauses = snippet.split(/[\.,;:\(\)\-—]+/);
+          clauses.forEach((cl) => {
+            const ws = cl.trim().split(/\s+/).filter((w) => /^[a-z0-9]{2,}$/.test(w));
+            for (let i = 0; i < ws.length - 1; i++) {
+              const bg = `${ws[i]} ${ws[i + 1]}`;
+              if (!STOPWORDS.has(ws[i]) && !STOPWORDS.has(ws[i + 1]) && !isEchoOrNoise(bg, pkClean, pkStems)) {
+                if (!concepts[bg]) concepts[bg] = { phrase: bg, origin: "wiki_corpus", proof_tag: "Topical Corpus Concept" };
+              }
+            }
+          });
+        });
+      } catch (_) {}
+      return concepts;
+    }
+
+    async function discoverInArticleKeywordsBrowser(cluster, profile) {
+      const pk = cluster.primary_keyword.trim().toLowerCase();
+      const fp = computeAngleFingerprint(pk);
+      const pkStems = new Set(tokenizeMeaningful(pk).map(stemWord));
+      const concepts = {};
+
+      // 1. Domain Graph concepts
+      fp.entities.forEach((ent) => {
+        const g = ZODIAC_TOPIC_GRAPH[ent];
+        if (g) {
+          const list = [...(g[fp.angle] || []), ...(g.core || [])];
+          list.forEach((item) => {
+            if (!isEchoOrNoise(item, pk, pkStems)) {
+              concepts[item] = { phrase: item, origin: "domain_graph", proof_tag: "Core Domain Entity" };
+            }
+          });
+        }
+      });
+      (ANGLE_CONCEPT_SEEDS[fp.angle] || []).forEach((item) => {
+        if (!isEchoOrNoise(item, pk, pkStems) && !concepts[item]) {
+          concepts[item] = { phrase: item, origin: "angle_graph", proof_tag: "Angle Sub-Concept" };
+        }
+      });
+
+      // 2. Local Scanned Repo H2 concepts
+      state.repoPages.forEach((p) => {
+        if (p.entities && p.entities.some((e) => fp.entities.includes(e) && e !== "general")) {
+          (p.h2s || []).slice(0, 5).forEach((h2) => {
+            const ch = h2.toLowerCase().replace(/[^a-z0-9\s]+/g, " ").replace(/\s+/g, " ").trim();
+            if (!isEchoOrNoise(ch, pk, pkStems) && !concepts[ch]) {
+              concepts[ch] = { phrase: ch, origin: "repo_h2", proof_tag: "Repo Pillar Subtopic" };
+            }
+          });
+        }
+      });
+
+      // 3. Universal Wikipedia Topic Graph (`origin=*`)
+      const wikiConcepts = await fetchWikipediaTopicConcepts(pk, pkStems);
+      Object.entries(wikiConcepts).slice(0, 14).forEach(([k, v]) => {
+        if (!concepts[k]) concepts[k] = v;
+      });
+
+      // 4. Validate sub-concepts & reader questions via Live Google Chrome Suggest JSONP!
+      const probeSeeds = Object.keys(concepts).slice(0, 8);
+      const prompts = [
+        [`why does ${pk}`, "question"],
+        [`how does ${pk}`, "question"],
+        [`what does ${pk}`, "question"],
+        [`which ${pk}`, "question"],
+        [`${pk} and `, "subtopic"],
+        ...probeSeeds.map((s) => [s, "core_direct"])
+      ];
+      const { keywords: suggestRows } = await runPromptBatchBrowser(prompts, profile.language, profile.country);
+
+      const suggestMap = {};
+      suggestRows.forEach((r) => {
+        if (!isEchoOrNoise(r.keyword, pk, pkStems)) suggestMap[r.keyword] = r;
+      });
+
+      const merged = [];
+      const seenSigs = new Set();
+
+      const pushCandidate = (kw, proofTag, sRow) => {
+        const stems = tokenizeMeaningful(kw).map(stemWord).sort().join("|");
+        if (!stems || seenSigs.has(stems)) return;
+        seenSigs.add(stems);
+        const intent = classifyIntent(kw).intent;
+        const wc = kw.split(/\s+/).length;
+        const role = intent === "Question / PAA" ? "faq" : wc >= 3 ? "h2" : "semantic";
+        const isDistinct = !Array.from(pkStems).every((s) => stems.includes(s));
+        const demandPts = sRow ? Math.min(45, Math.max(16, (sRow.chrome_relevance - 400) / 18)) : 20;
+        const topicScore = Math.min(99, Math.round(38 + demandPts + (isDistinct ? 14 : 4)));
+        const proofParts = [proofTag];
+        if (sRow) proofParts.push(`Chrome Rel ${sRow.chrome_relevance} (Slot #${sRow.best_rank})`);
+        if (isDistinct) proofParts.push("Distinct In-Topic Term");
+        merged.push({
+          keyword: kw,
+          role_code: role,
+          topic_score: topicScore,
+          evidence: proofParts.join(" · "),
+          selected: true
+        });
+      };
+
+      Object.entries(concepts).forEach(([phr, meta]) => {
+        const exact = suggestMap[phr] || suggestRows.find((sr) => sr.keyword.includes(phr) && !isEchoOrNoise(sr.keyword, pk, pkStems));
+        pushCandidate(phr, meta.proof_tag, exact || null);
+      });
+
+      suggestRows.forEach((sr) => {
+        if (!isEchoOrNoise(sr.keyword, pk, pkStems)) {
+          const isQ = classifyIntent(sr.keyword).intent === "Question / PAA";
+          if (isQ || sr.chrome_relevance >= 650) {
+            pushCandidate(sr.keyword, isQ ? "Live Reader Question" : "Chrome Suggest Subtopic", sr);
+          }
+        }
+      });
+
+      merged.sort((a, b) => b.topic_score - a.topic_score);
+      const groups = { h2: [], semantic: [], faq: [] };
+      const caps = { h2: 6, semantic: 9, faq: 6 };
+      const defSelected = { h2: 4, semantic: 6, faq: 4 };
+
+      merged.forEach((m) => {
+        const g = groups[m.role_code];
+        if (g.length < caps[m.role_code]) {
+          m.selected = g.length < defSelected[m.role_code];
+          g.push(m);
+        }
+      });
+
+      return {
+        primary_keyword: pk,
+        wiki_concepts_count: Object.keys(wikiConcepts).length,
+        domain_concepts_count: Object.keys(concepts).length,
+        suggest_prompts_run: prompts.length,
+        groups
+      };
+    }
+
+    // =========================================================================
+    // 8. BRIEF & VALIDATED JSON-LD GENERATOR
+    // =========================================================================
+
+    function buildBriefObject(cluster, profile, ak) {
+      const pk = cluster.primary_keyword;
+      const brand = profile.name || "Astro Insight";
+      const domain = (profile.domain || "https://astroinsight.space").replace(/\/$/, "");
+      const slug = cluster.suggested_slug;
+      const canonical = `${domain}/${slug}`;
+      const titleBase = pk.replace(/\b\w/g, (c) => c.toUpperCase());
+      const seoTitle = `${titleBase}: Meaning, Insights & Guide | ${brand}`.length <= 62
+        ? `${titleBase}: Meaning, Insights & Guide | ${brand}`
+        : `${titleBase} | ${brand}`.slice(0, 62);
+      const metaDesc = `Discover everything about ${pk}, including key meanings, practical takeaways, and interactive insights at ${brand}.`.slice(0, 156);
+
+      const h2Sel = (ak?.groups?.h2 || []).filter((k) => k.selected !== false);
+      const semSel = (ak?.groups?.semantic || []).filter((k) => k.selected !== false);
+      const faqSel = (ak?.groups?.faq || []).filter((k) => k.selected !== false);
+
+      const h2Outline = [
+        `${titleBase}: Core Meaning & Overview`,
+        ...h2Sel.slice(0, 4).map((k) => k.keyword.replace(/\b\w/g, (c) => c.toUpperCase())),
+        ...(cluster.matched_widgets?.length ? [`Interactive Experience: ${cluster.matched_widgets[0].name}`] : []),
+        `Frequently Asked Questions About ${titleBase}`
+      ];
+
+      const jsonLd = {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": `${domain}/#organization`,
+            "name": brand,
+            "url": `${domain}/`
+          },
+          {
+            "@type": "Article",
+            "@id": `${canonical}#article`,
+            "headline": seoTitle,
+            "description": metaDesc,
+            "datePublished": new Date().toISOString().slice(0, 10),
+            "author": { "@id": `${domain}/#organization` },
+            "publisher": { "@id": `${domain}/#organization` }
+          },
+          ...(faqSel.length ? [{
+            "@type": "FAQPage",
+            "@id": `${canonical}#faq`,
+            "mainEntity": faqSel.slice(0, 5).map((q) => ({
+              "@type": "Question",
+              "name": q.keyword.replace(/\?$/, "") + "?",
+              "acceptedAnswer": { "@type": "Answer", "text": `[40–60 word verified editorial answer for '${q.keyword}']` }
+            }))
+          }] : [])
+        ]
+      };
+
+      const pillars = cluster.pillar_links || [];
+      const widgets = cluster.matched_widgets || [];
+      const hubs = profile.central_hub_pages || ["pages/articles.html", "sitemap.xml"];
+
+      let kwPrompt = "";
+      if (h2Sel.length) kwPrompt += `Dedicate <h2> subtopic sections to these in-topic concepts: ${h2Sel.map((x) => x.keyword).join("; ")}. `;
+      if (semSel.length) kwPrompt += `Naturally weave these in-article semantic entities into the body copy (1–2x each, no stuffing): ${semSel.map((x) => x.keyword).join(", ")}. `;
+      if (faqSel.length) kwPrompt += `Answer these reader questions concisely (40–60 words) in an FAQPage section: ${faqSel.map((x) => x.keyword).join("; ")}. `;
+
+      const agyPrompt = `Create a new SEO-optimized article at \`${slug}\` for ${brand} targeting the primary keyword "${pk}". ${kwPrompt}Use title "${seoTitle}" and meta description "${metaDesc}". Include the validated Article + FAQPage JSON-LD schema, upward internal links to [${pillars.map((p) => p.rel_path).join(", ") || "index.html"}], and an interactive CTA linking to [${widgets.map((w) => `${w.name} (${w.url})`).join(", ") || "/"}]. Do NOT modify existing pillar articles; only register the new article card in ${hubs.join(", ")}.`;
+
+      const md = [
+        `# SEO Content Brief: ${titleBase}`,
+        "",
+        `- **Target File Path:** \`${slug}\``,
+        `- **Canonical URL:** \`${canonical}\``,
+        `- **Primary Keyword:** \`${pk}\``,
+        `- **<title> (${seoTitle.length} chars):** \`${seoTitle}\``,
+        `- **<meta description> (${metaDesc.length} chars):** \`${metaDesc}\``,
+        "",
+        "## 1. Recommended In-Article Keywords (Data-Backed)",
+        ...(h2Sel.length ? ["", "### A. Subtopic `<h2>` Keywords", ...h2Sel.map((k) => `- **\`${k.keyword}\`** (Score ${k.topic_score}) — *${k.evidence}*`)] : []),
+        ...(semSel.length ? ["", "### B. In-Topic Semantic Entities (Body Copy)", ...semSel.map((k) => `- **\`${k.keyword}\`** (Score ${k.topic_score}) — *${k.evidence}*`)] : []),
+        ...(faqSel.length ? ["", "### C. Reader Questions (`FAQPage` Schema)", ...faqSel.map((k) => `- **\`${k.keyword.replace(/\?$/, "")}?\`** (Score ${k.topic_score}) — *${k.evidence}*`)] : []),
+        "",
+        "## 2. Recommended `<h2>` Outline",
+        ...h2Outline.map((h, i) => `${i + 1}. **${h}**`),
+        "",
+        "## 3. Pillar-Safe Internal Linking Plan",
+        "> Keep existing finished pillar articles **100% untouched**. Link upward from this new article + register in central hub pages only.",
+        ...(pillars.length ? pillars.map((p) => `- Upward link to \`${p.rel_path}\` (${p.title})`) : ["- Link upward to `/`"]),
+        ...widgets.map((w) => `- Embed CTA for **${w.name}** (\`${w.url}\`): ${w.cta_copy}`),
+        ...hubs.map((hp) => `- Register new card in \`${hp}\``),
+        "",
+        "## 4. Validated JSON-LD Structured Data",
+        "```json",
+        JSON.stringify(jsonLd, null, 2),
+        "```",
+        "",
+        "## 5. Copy-Paste Antigravity Build Prompt",
+        "```text",
+        agyPrompt,
+        "```"
+      ].join("\n");
+
+      return { seoTitle, metaDesc, agyPrompt, briefMarkdown: md, jsonLd };
+    }
+
+    // =========================================================================
+    // 9. LOCAL FOLDER SCANNER (`webkitdirectory`) & SOCIAL IMAGE AUDITOR
+    // =========================================================================
+
+    async function handleLocalFolderSelection(fileList) {
+      const files = Array.from(fileList || []);
+      if (!files.length) return;
+      const htmlFiles = files.filter((f) => f.name.endsWith(".html") && !/(privacy|terms|support|helpcenter|404)\.html$/i.test(f.name));
+      const imageDimsMap = {};
+
+      // Inspect local image pixel dimensions via browser Image() object!
+      const imgFiles = files.filter((f) => /\.(png|jpe?g|webp|gif)$/i.test(f.name)).slice(0, 60);
+      await Promise.all(imgFiles.map((imgFile) => new Promise((res) => {
+        const url = URL.createObjectURL(imgFile);
+        const im = new Image();
+        im.onload = () => {
+          const rel = (imgFile.webkitRelativePath || imgFile.name).split("/").slice(1).join("/");
+          imageDimsMap[rel] = [im.naturalWidth, im.naturalHeight];
+          URL.revokeObjectURL(url);
+          res();
+        };
+        im.onerror = () => { URL.revokeObjectURL(url); res(); };
+        im.src = url;
+      })));
+
+      const scannedPages = [];
+      const domParser = new DOMParser();
+
+      for (const hf of htmlFiles) {
+        const rel = (hf.webkitRelativePath || hf.name).split("/").slice(1).join("/") || hf.name;
+        if (rel.startsWith("dist/") || rel.startsWith("node_modules/")) continue;
+        const text = await hf.text();
+        const doc = domParser.parseFromString(text, "text/html");
+        const title = (doc.querySelector("title")?.textContent || rel).trim();
+        const cleanTitle = title.split(/[|–—-]\s*Astro Insight/i)[0].trim();
+        const h2s = Array.from(doc.querySelectorAll("h2")).map((el) => el.textContent.trim()).filter(Boolean).slice(0, 10);
+        const jsonLdCount = doc.querySelectorAll('script[type="application/ld+json"]').length;
+
+        const ogTitle = doc.querySelector('meta[property="og:title"]')?.getAttribute("content") || "";
+        const ogDesc = doc.querySelector('meta[property="og:description"]')?.getAttribute("content") || "";
+        const ogImg = doc.querySelector('meta[property="og:image"]')?.getAttribute("content") || "";
+        const twCard = doc.querySelector('meta[name="twitter:card"]')?.getAttribute("content") || "";
+
+        let socialScore = 100;
+        if (!ogTitle) socialScore -= 20;
+        if (!ogDesc) socialScore -= 15;
+        if (!ogImg) socialScore -= 25;
+        if (twCard !== "summary_large_image") socialScore -= 15;
+
+        let aspectLabel = ogImg ? "Remote URL" : "Missing og:image";
+        if (ogImg) {
+          try {
+            const imgRel = new URL(ogImg, "https://example.com").pathname.replace(/^\//, "");
+            if (imageDimsMap[imgRel]) {
+              const [w, h] = imageDimsMap[imgRel];
+              const r = (w / Math.max(1, h)).toFixed(2);
+              aspectLabel = `${w}x${h} (${r}:1)`;
+            }
+          } catch (_) {}
+        }
+
+        const stemTxt = rel.split("/").pop().replace(".html", "").replace(/-/g, " ");
+        const fp = computeAngleFingerprint(`${stemTxt} ${cleanTitle}`);
+        scannedPages.push({
+          rel_path: rel,
+          title,
+          h2s,
+          json_ld_count: jsonLdCount,
+          social_score: Math.max(0, socialScore),
+          aspect_label: aspectLabel,
+          ...fp
+        });
+      }
+
+      if (scannedPages.length) {
+        state.repoPages = scannedPages;
+        const rootFolder = (files[0].webkitRelativePath || "").split("/")[0] || "Selected Folder";
+        state.repoSourceLabel = `Scanned Folder: ${rootFolder}`;
+        document.getElementById("repoSummaryText").textContent = `${scannedPages.length} Scanned Pages Protected`;
+        showToast(`Scanned ${scannedPages.length} local HTML pages & social images!`);
+      }
+    }
+
+    // =========================================================================
+    // 10. UI RENDERING & CONTROLLERS
+    // =========================================================================
+
+    function applyTheme() {
+      document.documentElement.setAttribute("data-theme", state.colorMode);
+      document.documentElement.setAttribute("data-profile-theme", state.activeProfile?.theme || "mystic");
+    }
+
+    function renderSparklineSvg(points) {
+      if (!Array.isArray(points) || points.length < 2) return "";
+      const w = 112, h = 24;
+      const max = Math.max(...points, 1), min = Math.min(...points, 0), span = Math.max(max - min, 1);
+      const coords = points.map((v, i) => `${((i / (points.length - 1)) * (w - 4) + 2).toFixed(1)},${(h - 3 - ((v - min) / span) * (h - 6)).toFixed(1)}`);
+      const stroke = points[points.length - 1] >= points[0] ? "var(--status-green)" : "var(--accent)";
+      return `<svg class="sparkline-svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><polyline fill="none" stroke="${stroke}" stroke-width="2" stroke-linecap="round" points="${coords.join(" ")}" /></svg>`;
+    }
+
+    function renderAstroRadar() {
+      const events = computeUpcomingCelestialEvents(75).slice(0, 8);
+      const grid = document.getElementById("astroRadarGrid");
+      grid.innerHTML = events.map((ev) => {
+        const cls = ev.urgency === "high" ? "badge-green" : ev.urgency === "medium" ? "badge-amber" : "badge-muted";
+        return `<div class="radar-card">
+          <div>
+            <div class="radar-card-top"><span>${escapeHtml(ev.date)} (${ev.days_away}d away)</span><span class="badge ${cls}">${escapeHtml(ev.window_badge)}</span></div>
+            <div class="radar-event-title">${escapeHtml(ev.title)}</div>
+          </div>
+          <div class="radar-card-bottom">
+            <code class="mono-dim">${escapeHtml(ev.recommended_seed)}</code>
+            <button class="btn btn-ghost btn-xs radar-seed-btn" data-seed="${escapeHtml(ev.recommended_seed)}">Research →</button>
+          </div>
+        </div>`;
+      }).join("");
+
+      grid.querySelectorAll(".radar-seed-btn").forEach((b) => {
+        b.addEventListener("click", () => {
+          document.getElementById("seedInput").value = b.getAttribute("data-seed");
+          runKeywordResearch();
+        });
+      });
+    }
+
+    function renderKanban() {
+      const pid = state.activeProfile.id;
+      const items = state.kanbanByProfile[pid] || [];
+      const stages = ["idea","planned","drafting","published"];
+      document.getElementById("kanbanCountBadge").textContent = `${items.length} Articles`;
+
+      stages.forEach((st, idx) => {
+        const col = document.getElementById(`col-${st}`);
+        const list = items.filter((i) => i.status === st);
+        document.getElementById(`count-${st}`).textContent = String(list.length);
+        col.innerHTML = list.map((item) => `
+          <div class="kanban-card">
+            <div class="flex-between"><div class="kanban-card-title">${escapeHtml(item.primary_keyword)}</div><span class="badge badge-green">${Math.round(item.opportunity_score || 85)}</span></div>
+            <div class="kanban-card-slug">${escapeHtml(item.suggested_slug || "")}</div>
+            ${item.notes ? `<div class="kanban-card-note">${escapeHtml(item.notes)}</div>` : ""}
+            <div class="kanban-card-actions">
+              <div class="flex-gap-xs">
+                ${idx > 0 ? `<button class="btn btn-ghost btn-xs kb-mv" data-kw="${escapeHtml(item.primary_keyword)}" data-to="${stages[idx - 1]}">←</button>` : ""}
+                ${idx < 3 ? `<button class="btn btn-ghost btn-xs kb-mv" data-kw="${escapeHtml(item.primary_keyword)}" data-to="${stages[idx + 1]}">→</button>` : ""}
+              </div>
+              <button class="btn btn-ghost btn-xs kb-rm" data-kw="${escapeHtml(item.primary_keyword)}">&times;</button>
+            </div>
+          </div>
+        `).join("");
+
+        col.querySelectorAll(".kb-mv").forEach((b) => b.addEventListener("click", () => {
+          const target = items.find((x) => x.primary_keyword === b.getAttribute("data-kw"));
+          if (target) { target.status = b.getAttribute("data-to"); lsSet("kanban", state.kanbanByProfile); renderKanban(); }
+        }));
+        col.querySelectorAll(".kb-rm").forEach((b) => b.addEventListener("click", () => {
+          state.kanbanByProfile[pid] = items.filter((x) => x.primary_keyword !== b.getAttribute("data-kw"));
+          lsSet("kanban", state.kanbanByProfile);
+          renderKanban();
+        }));
+      });
+    }
+
+    function saveToKanban(cluster, status, notes = "", briefMd = "") {
+      const pid = state.activeProfile.id;
+      const list = state.kanbanByProfile[pid] || [];
+      const existing = list.find((x) => x.primary_keyword === cluster.primary_keyword);
+      if (existing) {
+        existing.status = status;
+        if (briefMd) existing.brief_markdown = briefMd;
+      } else {
+        list.unshift({
+          primary_keyword: cluster.primary_keyword,
+          suggested_slug: cluster.suggested_slug,
+          fingerprint: cluster.fingerprint,
+          opportunity_score: cluster.opportunity_score,
+          status,
+          notes,
+          brief_markdown: briefMd
+        });
+      }
+      state.kanbanByProfile[pid] = list;
+      lsSet("kanban", state.kanbanByProfile);
+      cluster.repo_status = "in_kanban";
+      cluster.repo_badge = `In Kanban (${status})`;
+      renderKanban();
+      renderClustersTable();
+      showToast(`Saved "${cluster.primary_keyword}" to Kanban!`);
+    }
+
+    function renderRecommendationsPanel() {
+      const sec = document.getElementById("recommendationsSection");
+      const rec = state.recommendations;
+      if (!rec || !rec.top_picks?.length) { sec.classList.add("hidden"); return; }
+      sec.classList.remove("hidden");
+      document.getElementById("recEvaluatedBadge").textContent = `${rec.total_evaluated_queries} Queries Analyzed`;
+
+      const grid = document.getElementById("topPicksGrid");
+      grid.innerHTML = rec.top_picks.map((pick, idx) => `
+        <div class="rec-card ${idx === 0 ? "rec-card-best" : ""}">
+          <div>
+            <div class="flex-between">
+              <span class="badge ${idx === 0 ? "badge-amber" : "badge-cyan"}">${escapeHtml(pick.badge_title)}</span>
+              <span class="badge badge-green">Score ${Math.round(pick.opportunity_score)}/100</span>
+            </div>
+            <div class="rec-kw-headline">"${escapeHtml(pick.primary_keyword)}"</div>
+            <div class="rec-reason-text">${escapeHtml(pick.headline_reason)}</div>
+          </div>
+          <ul class="rec-evidence-list">${pick.evidence_points.map((pt) => `<li>${escapeHtml(pt)}</li>`).join("")}</ul>
+          <div class="flex-gap-sm">
+            <button class="btn btn-primary btn-xs rec-brief-btn" data-kw="${escapeHtml(pick.primary_keyword)}">📝 Brief &amp; In-Article Keywords</button>
+            <button class="btn btn-ghost btn-xs rec-copy-btn" data-kw="${escapeHtml(pick.primary_keyword)}">📋 Copy</button>
+          </div>
+        </div>
+      `).join("");
+
+      grid.querySelectorAll(".rec-brief-btn").forEach((b) => b.addEventListener("click", () => openBriefModal(b.getAttribute("data-kw"))));
+      grid.querySelectorAll(".rec-copy-btn").forEach((b) => b.addEventListener("click", () => {
+        navigator.clipboard.writeText(b.getAttribute("data-kw"));
+        showToast("Copied keyword!");
+      }));
+
+      const modBar = document.getElementById("modifierRadarBar");
+      const modWrap = document.getElementById("modifierRadarChips");
+      if (!rec.modifier_radar?.length) {
+        modBar.classList.add("hidden");
+      } else {
+        modBar.classList.remove("hidden");
+        modWrap.innerHTML = rec.modifier_radar.map((m) => `
+          <button class="modifier-chip" data-seed="${escapeHtml(m.drilldown_seed)}">
+            <strong>+${escapeHtml(m.modifier)}</strong> <span class="chip-meta">(${m.query_count} hits · avg rel ${m.avg_relevance})</span>
+          </button>
+        `).join("");
+        modWrap.querySelectorAll(".modifier-chip").forEach((c) => c.addEventListener("click", () => {
+          document.getElementById("seedInput").value = c.getAttribute("data-seed");
+          runKeywordResearch();
+        }));
+      }
+    }
+
+    function renderClustersTable() {
+      const tbody = document.getElementById("clustersTableBody");
+      const hideCov = document.getElementById("toggleHideCovered").checked;
+      const qFilter = document.getElementById("tableFilterInput").value.trim().toLowerCase();
+      const intFilter = document.getElementById("intentFilterSelect").value;
+      const angFilter = document.getElementById("angleFilterSelect").value;
+
+      let shielded = 0;
+      const filtered = state.clusters.filter((c) => {
+        if (hideCov && (c.repo_status === "already_covered" || c.repo_status === "in_kanban")) { shielded++; return false; }
+        if (intFilter !== "all" && c.intent !== intFilter) return false;
+        if (angFilter !== "all" && c.angle !== angFilter) return false;
+        if (qFilter && !`${c.primary_keyword} ${c.supporting_keywords.join(" ")}`.toLowerCase().includes(qFilter)) return false;
+        return true;
+      });
+
+      document.getElementById("telemetryStats").innerHTML = `
+        <span class="badge badge-cyan">Showing ${filtered.length} / ${state.clusters.length} Clusters</span>
+        ${shielded > 0 ? `<span class="badge badge-green">🛡️ ${shielded} Covered/Planned Shielded</span>` : ""}
+        <span class="badge badge-muted">Mode: Serverless Live JSONP</span>
+      `;
+
+      if (!filtered.length) {
+        tbody.innerHTML = `<tr><td colspan="6" class="empty-table-cell">No clusters match current filters.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map((c) => {
+        const sCls = c.opportunity_score >= 70 ? "score-high" : c.opportunity_score >= 48 ? "score-mid" : "score-low";
+        const rCls = c.repo_status === "fresh_spinoff" ? "badge-green" : c.repo_status === "already_covered" ? "badge-red" : "badge-cyan";
+        const tCls = c.trend_direction === "rising" ? "badge-green" : c.trend_direction === "declining" ? "badge-amber" : "badge-muted";
+        const qTags = c.question_keywords.slice(0, 2).map((q) => `<span class="variant-tag variant-question">❓ ${escapeHtml(q)}</span>`).join("");
+        const sTags = c.supporting_keywords.slice(0, 3).map((s) => `<span class="variant-tag">${escapeHtml(s)}</span>`).join("");
+
+        return `<tr>
+          <td><div class="score-pill ${sCls}">${Math.round(c.opportunity_score)}</div></td>
+          <td>
+            <div class="primary-kw">🎯 ${escapeHtml(c.primary_keyword)}</div>
+            <div class="proof-note">${escapeHtml(c.primary_recommendation_proof)}</div>
+            <div class="slug-preview">→ ${escapeHtml(c.suggested_slug)}</div>
+            <div class="variants-wrap">${qTags}${sTags}</div>
+          </td>
+          <td>
+            <div class="metric-text-sm">Chrome Rel: <strong>${c.chrome_relevance}</strong> <span class="text-green">(Top ${c.relevance_top_pct}%)</span></div>
+            <div class="mt-xs"><span class="badge ${tCls}">${escapeHtml(c.trend_badge)}</span></div>
+            ${renderSparklineSvg(c.sparkline)}
+            ${c.imported_volume ? `<div class="imported-metric-line">CSV Vol: <strong>${escapeHtml(c.imported_volume)}</strong></div>` : ""}
+          </td>
+          <td>
+            <span class="badge badge-purple">${escapeHtml(c.intent)}</span>
+            <div class="angle-meta">Angle: <strong>${escapeHtml(c.angle.replace(/_/g, " "))}</strong></div>
+            <div class="time-meta">Time: ${escapeHtml(c.timeframe)}</div>
+          </td>
+          <td>
+            <span class="badge ${rCls}">${escapeHtml(c.repo_badge)}</span>
+            ${c.pillar_links.length ? `<div class="pillar-links-mini">↗ ${c.pillar_links.map((p) => `<code>${escapeHtml(p.rel_path.split("/").pop())}</code>`).join(", ")}</div>` : ""}
+            ${c.matched_widgets.length ? `<div class="pillar-links-mini text-accent">⚡ CTA: ${c.matched_widgets.map((w) => escapeHtml(w.url)).join(", ")}</div>` : ""}
+          </td>
+          <td>
+            <div class="action-stack">
+              <button class="btn btn-primary btn-xs act-brief" data-kw="${escapeHtml(c.primary_keyword)}">📝 Brief &amp; Keywords</button>
+              <button class="btn btn-ghost btn-xs act-kb" data-kw="${escapeHtml(c.primary_keyword)}">📌 + Kanban</button>
+            </div>
+          </td>
+        </tr>`;
+      }).join("");
+
+      tbody.querySelectorAll(".act-brief").forEach((b) => b.addEventListener("click", () => openBriefModal(b.getAttribute("data-kw"))));
+      tbody.querySelectorAll(".act-kb").forEach((b) => b.addEventListener("click", () => {
+        const cl = state.clusters.find((x) => x.primary_keyword === b.getAttribute("data-kw"));
+        if (cl) saveToKanban(cl, "planned");
+      }));
+    }
+
+    async function runKeywordResearch() {
+      const raw = document.getElementById("seedInput").value.trim();
+      if (!raw) { showToast("Enter at least one seed keyword!"); return; }
+      const seeds = raw.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean).slice(0, 3);
+      const deep = document.getElementById("deepModeCheck").checked;
+      const btn = document.getElementById("runSearchBtn");
+      btn.disabled = true;
+      btn.textContent = "⏳ Harvesting Live Suggest...";
+
+      try {
+        const letters = deep ? "abcdefghijklmnopqrstuvwxyz" : "abcdefghilmprstw";
+        const year = new Date().getFullYear();
+        const prompts = [];
+        seeds.forEach((sd) => {
+          prompts.push([sd, "direct"], [`${sd} `, "direct_space"], [`how to ${sd}`, "question"], [`what is ${sd}`, "question"], [`what does ${sd}`, "question"], [`why is ${sd}`, "question"], [`when is ${sd}`, "question"], [`should i ${sd}`, "question"], [`${sd} meaning`, "intent"], [`${sd} vs `, "comparison"], [`${sd} chart`, "tool_intent"], [`${sd} ${year}`, "seasonal"]);
+          for (const ch of letters) prompts.push([`${sd} ${ch}`, "alpha"]);
+        });
+
+        const { keywords } = await runPromptBatchBrowser(prompts, state.activeProfile.language, state.activeProfile.country);
+        if (!keywords.length) {
+          seeds.forEach((sd) => keywords.push({ keyword: sd, chrome_relevance: 800, suggest_score: 70, best_rank: 1, hit_count: 1 }));
+        }
+
+        const res = await clusterAndScoreBrowser(keywords, seeds, state.activeProfile);
+        state.clusters = res.clusters;
+        state.recommendations = res.recommendations;
+
+        const angSel = document.getElementById("angleFilterSelect");
+        const angles = Array.from(new Set(state.clusters.map((c) => c.angle))).sort();
+        angSel.innerHTML = `<option value="all">All Angles (${state.clusters.length})</option>` + angles.map((a) => `<option value="${escapeHtml(a)}">${escapeHtml(a.replace(/_/g, " "))}</option>`).join("");
+
+        renderRecommendationsPanel();
+        document.getElementById("resultsSection").classList.remove("hidden");
+        renderClustersTable();
+        showToast(`Evaluated ${keywords.length} live Google Suggest queries into ${state.clusters.length} angles!`);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "🧭 Discover Angles";
+      }
+    }
+
+    async function openBriefModal(primaryKw, existingAk = null) {
+      const cluster = state.clusters.find((c) => c.primary_keyword === primaryKw);
+      if (!cluster) return;
+      state.activeBriefCluster = cluster;
+
+      const modal = document.getElementById("briefModal");
+      const banner = document.getElementById("briefLoadingBanner");
+      document.getElementById("briefModalTitle").textContent = `📝 Content Brief & In-Topic Keywords: "${primaryKw}"`;
+      modal.classList.remove("hidden");
+
+      let ak = existingAk || state.articleKeywordsCache[primaryKw];
+      if (!ak) {
+        banner.classList.remove("hidden");
+        ak = await discoverInArticleKeywordsBrowser(cluster, state.activeProfile);
+        state.articleKeywordsCache[primaryKw] = ak;
+        banner.classList.add("hidden");
+      }
+
+      const brief = buildBriefObject(cluster, state.activeProfile, ak);
+      state.activeBriefData = brief;
+
+      document.getElementById("briefMetaCards").innerHTML = `
+        <div class="meta-preview-box">
+          <div class="flex-between"><span class="field-label">&lt;title&gt; (${brief.seoTitle.length} chars)</span><span class="badge badge-green">JSON-LD Valid</span></div>
+          <div class="meta-preview-title">${escapeHtml(brief.seoTitle)}</div>
+        </div>
+        <div class="meta-preview-box">
+          <span class="field-label">&lt;meta description&gt; (${brief.metaDesc.length} chars)</span>
+          <div class="meta-preview-desc">${escapeHtml(brief.metaDesc)}</div>
+        </div>
+      `;
+
+      const allItems = [...ak.groups.h2, ...ak.groups.semantic, ...ak.groups.faq];
+      const selCnt = allItems.filter((x) => x.selected !== false).length;
+      document.getElementById("briefKwCountBadge").textContent = `${selCnt} / ${allItems.length} Included`;
+      document.getElementById("briefKwTelemetry").innerHTML = `Mined <strong>${ak.wiki_concepts_count}</strong> Wikipedia topic concepts + <strong>${ak.domain_concepts_count}</strong> domain entities · Validated across <strong>${ak.suggest_prompts_run}</strong> live Google Suggest JSONP queries.`;
+
+      const defs = [
+        { key: "h2", title: "📑 Subtopic <h2> Keywords", sub: "Dedicate a section" },
+        { key: "semantic", title: "🧠 In-Topic Concepts & Entities", sub: "Weave into body copy" },
+        { key: "faq", title: "❓ Reader FAQ Questions", sub: "FAQPage schema" }
+      ];
+
+      const bucketsEl = document.getElementById("briefKwBuckets");
+      bucketsEl.innerHTML = defs.map((d) => {
+        const list = ak.groups[d.key] || [];
+        return `<div class="brief-bucket-col">
+          <div class="brief-bucket-heading"><span>${d.title}</span><span class="bucket-sub">${d.sub}</span></div>
+          ${list.length ? list.map((it, idx) => `
+            <label class="brief-kw-item ${it.selected !== false ? "" : "unchecked"}">
+              <input type="checkbox" class="bkw-chk" data-grp="${d.key}" data-idx="${idx}" ${it.selected !== false ? "checked" : ""}>
+              <div class="flex-1">
+                <div class="flex-between"><span class="brief-kw-name">${escapeHtml(it.keyword)}</span><span class="badge badge-green">${it.topic_score}</span></div>
+                <div class="brief-kw-proof">${escapeHtml(it.evidence)}</div>
+              </div>
+            </label>
+          `).join("") : `<div class="muted-note">None found.</div>`}
+        </div>`;
+      }).join("");
+
+      bucketsEl.querySelectorAll(".bkw-chk").forEach((chk) => chk.addEventListener("change", (e) => {
+        const g = e.target.getAttribute("data-grp");
+        const idx = Number(e.target.getAttribute("data-idx"));
+        ak.groups[g][idx].selected = e.target.checked;
+        openBriefModal(primaryKw, ak);
+      }));
+
+      document.getElementById("briefPromptBox").value = brief.agyPrompt;
+      document.getElementById("briefMarkdownBox").value = brief.briefMarkdown;
+    }
+
+    // =========================================================================
+    // 11. INITIALIZATION & EVENT LISTENERS
+    // =========================================================================
+
+    function activateProfile(prof) {
+      state.activeProfile = prof;
+      if (prof.id === "astro-insight" && state.repoSourceLabel.startsWith("Built-in")) {
+        state.repoPages = buildDefaultAstroPages();
+        document.getElementById("repoSummaryText").textContent = `${state.repoPages.length} Pillar Pages Protected`;
+      } else if (prof.id !== "astro-insight" && state.repoSourceLabel.startsWith("Built-in")) {
+        state.repoPages = [];
+        document.getElementById("repoSummaryText").textContent = "Click 📂 Scan Local Folder";
+      }
+      applyTheme();
+      document.getElementById("toggleTrends").checked = !!prof.toggles.trends_enabled;
+      document.getElementById("toggleKanban").checked = !!prof.toggles.kanban_enabled;
+      document.getElementById("toggleAstro").checked = !!prof.toggles.astro_radar_enabled;
+      document.getElementById("toggleHideCovered").checked = prof.toggles.hide_covered_duplicates !== false;
+      document.getElementById("astroRadarSection").classList.toggle("hidden", !prof.toggles.astro_radar_enabled);
+      document.getElementById("kanbanSection").classList.toggle("hidden", !prof.toggles.kanban_enabled);
+      renderAstroRadar();
+      renderKanban();
+    }
+
+    function init() {
+      state.repoPages = buildDefaultAstroPages();
+      const sel = document.getElementById("profileSelect");
+      sel.innerHTML = state.profiles.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`).join("");
+      activateProfile(state.profiles[0]);
+
+      sel.addEventListener("change", (e) => {
+        const p = state.profiles.find((x) => x.id === e.target.value);
+        if (p) activateProfile(p);
+      });
+
+      document.getElementById("themeToggleBtn").addEventListener("click", () => {
+        state.colorMode = state.colorMode === "dark" ? "light" : "dark";
+        localStorage.setItem("seo_compass_theme", state.colorMode);
+        applyTheme();
+      });
+
+      [["toggleTrends","trends_enabled"],["toggleKanban","kanban_enabled"],["toggleAstro","astro_radar_enabled"],["toggleHideCovered","hide_covered_duplicates"]].forEach(([id, key]) => {
+        document.getElementById(id).addEventListener("change", (e) => {
+          state.activeProfile.toggles[key] = e.target.checked;
+          lsSet("profiles", state.profiles);
+          document.getElementById("astroRadarSection").classList.toggle("hidden", !state.activeProfile.toggles.astro_radar_enabled);
+          document.getElementById("kanbanSection").classList.toggle("hidden", !state.activeProfile.toggles.kanban_enabled);
+          if (state.clusters.length) renderClustersTable();
+        });
+      });
+
+      document.getElementById("runSearchBtn").addEventListener("click", runKeywordResearch);
+      document.getElementById("seedInput").addEventListener("keydown", (e) => { if (e.key === "Enter") runKeywordResearch(); });
+
+      document.getElementById("smartDiscoverBtn").addEventListener("click", () => {
+        const events = computeUpcomingCelestialEvents(60).slice(0, 3).map((ev) => ({ seed: ev.recommended_seed, cat: "Upcoming Transit" }));
+        const extras = (state.activeProfile.seed_suggestions || []).map((s) => ({ seed: s, cat: "Repo Gap" }));
+        const combined = [...events, ...extras].slice(0, 8);
+        const bar = document.getElementById("smartSeedsBar");
+        const list = document.getElementById("smartSeedsList");
+        bar.classList.remove("hidden");
+        list.innerHTML = combined.map((s) => `<button class="seed-chip" data-seed="${escapeHtml(s.seed)}">✨ ${escapeHtml(s.seed)} <span class="chip-meta">· ${escapeHtml(s.cat)}</span></button>`).join("");
+        list.querySelectorAll(".seed-chip").forEach((c) => c.addEventListener("click", () => {
+          document.getElementById("seedInput").value = c.getAttribute("data-seed");
+          runKeywordResearch();
+        }));
+      });
+
+      document.getElementById("autoTransitBriefsBtn").addEventListener("click", async () => {
+        const upcoming = computeUpcomingCelestialEvents(21).filter((e) => e.days_away <= 16);
+        let added = 0;
+        for (const ev of upcoming) {
+          const fit = evaluateRepoFit(ev.recommended_seed, state.activeProfile);
+          if (fit.status === "already_covered" || fit.status === "in_kanban") continue;
+          const cl = {
+            primary_keyword: ev.recommended_seed,
+            suggested_slug: buildSuggestedSlug(ev.recommended_seed, fit.angle, state.activeProfile),
+            fingerprint: fit.fingerprint,
+            opportunity_score: 89,
+            pillar_links: fit.pillar_links,
+            matched_widgets: fit.matched_widgets
+          };
+          const ak = await discoverInArticleKeywordsBrowser(cl, state.activeProfile);
+          const brief = buildBriefObject(cl, state.activeProfile, ak);
+          saveToKanban(cl, "planned", `[Auto-Transit] ${ev.title} (${ev.date})`, brief.briefMarkdown);
+          added++;
+        }
+        showToast(added > 0 ? `Auto-drafted ${added} transit brief(s) into Kanban!` : "All upcoming 16-day transits are already planned!");
+      });
+
+      document.getElementById("scanLocalFolderBtn").addEventListener("click", () => document.getElementById("folderPickerInput").click());
+      document.getElementById("folderPickerInput").addEventListener("change", (e) => handleLocalFolderSelection(e.target.files));
+
+      document.getElementById("repoInspectBtn").addEventListener("click", () => {
+        document.getElementById("repoModalBody").innerHTML = `
+          <p class="panel-desc mb-sm">Source: <strong>${escapeHtml(state.repoSourceLabel)}</strong> · ${state.repoPages.length} pages protected. Click <strong>📂 Scan Local Folder</strong> anytime to audit live local HTML &amp; image pixel ratios.</p>
+          <div class="table-wrap"><table class="clusters-table">
+            <thead><tr><th>File Path</th><th>Title</th><th>Angle Fingerprint</th><th>Social &amp; Image Ratio</th></tr></thead>
+            <tbody>${state.repoPages.map((p) => `<tr><td><code>${escapeHtml(p.rel_path)}</code></td><td>${escapeHtml(p.title)}</td><td><span class="badge badge-muted">${escapeHtml(p.fingerprint)}</span></td><td><span class="badge badge-green">Social ${p.social_score}/100</span> <span class="badge badge-muted">${escapeHtml(p.aspect_label)}</span></td></tr>`).join("")}</tbody>
+          </table></div>
+        `;
+        document.getElementById("repoModal").classList.remove("hidden");
+      });
+
+      document.getElementById("oracleMinerBtn").addEventListener("click", () => document.getElementById("oracleModal").classList.remove("hidden"));
+      document.getElementById("runOracleBtn").addEventListener("click", async () => {
+        const topic = document.getElementById("oracleTopicInput").value.trim() || "tarot";
+        const wrap = document.getElementById("oracleResultsWrap");
+        wrap.innerHTML = `<p class="muted-note">🔮 Mining live conversational seeker questions...</p>`;
+        const prompts = [
+          [`what does ${topic} mean in love`, "oracle"],
+          [`what does it mean when you pull ${topic}`, "oracle"],
+          [`why do i keep seeing ${topic}`, "oracle"],
+          [`is ${topic} a yes or no`, "oracle"],
+          [`spiritual meaning of ${topic}`, "oracle"],
+          [`shadow side of ${topic}`, "oracle"]
+        ];
+        const { keywords } = await runPromptBatchBrowser(prompts, state.activeProfile.language, state.activeProfile.country);
+        const qs = keywords.filter((k) => k.keyword.split(" ").length >= 4).slice(0, 14);
+        const sysPrompt = [
+          `### AI Oracle Grounding Pack — Topic: ${topic}`,
+          "You are 'The Seer's Sphere', Astro Insight's reflective mystical oracle.",
+          "Address these real seeker questions with symbolic clarity and grounded agency:",
+          ...qs.slice(0, 10).map((q) => `- "${q.keyword}?" (Chrome Rel ${q.chrome_relevance})`)
+        ].join("\n");
+        wrap.innerHTML = `
+          <label class="field-label">AI Oracle System Prompt Pack</label>
+          <textarea class="code-box mb-sm" rows="6" readonly>${escapeHtml(sysPrompt)}</textarea>
+          <div class="table-wrap"><table class="clusters-table"><thead><tr><th>Conversational Query</th><th>Chrome Rel</th></tr></thead>
+          <tbody>${qs.map((q) => `<tr><td><strong>${escapeHtml(q.keyword)}?</strong></td><td>${q.chrome_relevance}</td></tr>`).join("")}</tbody></table></div>
+        `;
+      });
+
+      document.getElementById("exportD1Btn").addEventListener("click", () => {
+        const pid = state.activeProfile.id;
+        const rows = state.kanbanByProfile[pid] || [];
+        const sql = [
+          "-- Cloudflare D1 Export from SEO-Compass Serverless Web App",
+          "CREATE TABLE IF NOT EXISTS kanban_items (profile_id TEXT, primary_keyword TEXT, status TEXT, suggested_slug TEXT, opportunity_score REAL, PRIMARY KEY(profile_id, primary_keyword));",
+          ...rows.map((r) => `INSERT OR REPLACE INTO kanban_items VALUES ('${pid.replace(/'/g, "''")}', '${r.primary_keyword.replace(/'/g, "''")}', '${r.status}', '${(r.suggested_slug || "").replace(/'/g, "''")}', ${Number(r.opportunity_score || 0)});`)
+        ].join("\n");
+        downloadTextFile("seo-compass-d1.sql", sql, "application/sql");
+        showToast("Downloaded Cloudflare D1 SQL dump!");
+      });
+
+      document.getElementById("tableFilterInput").addEventListener("input", renderClustersTable);
+      document.getElementById("intentFilterSelect").addEventListener("change", renderClustersTable);
+      document.getElementById("angleFilterSelect").addEventListener("change", renderClustersTable);
+
+      document.getElementById("copyPromptBtn").addEventListener("click", () => { navigator.clipboard.writeText(document.getElementById("briefPromptBox").value); showToast("Copied Antigravity Prompt!"); });
+      document.getElementById("copyBriefBtn").addEventListener("click", () => { navigator.clipboard.writeText(document.getElementById("briefMarkdownBox").value); showToast("Copied Markdown Brief!"); });
+      document.getElementById("downloadBriefBtn").addEventListener("click", () => {
+        if (state.activeBriefData && state.activeBriefCluster) {
+          downloadTextFile(`brief-${state.activeBriefCluster.primary_keyword.replace(/\s+/g, "-")}.md`, state.activeBriefData.briefMarkdown, "text/markdown");
+        }
+      });
+      document.getElementById("briefAddToKanbanBtn").addEventListener("click", () => {
+        if (state.activeBriefCluster && state.activeBriefData) {
+          saveToKanban(state.activeBriefCluster, "planned", "", state.activeBriefData.briefMarkdown);
+        }
+      });
+      document.getElementById("addCustomBriefKwBtn").addEventListener("click", () => {
+        if (!state.activeBriefCluster) return;
+        const inp = document.getElementById("customBriefKwInput");
+        const role = document.getElementById("customBriefKwRole").value;
+        const kw = inp.value.trim().toLowerCase();
+        if (!kw) return;
+        const pk = state.activeBriefCluster.primary_keyword;
+        const ak = state.articleKeywordsCache[pk];
+        if (ak && ak.groups[role]) {
+          ak.groups[role].unshift({ keyword: kw, role_code: role, topic_score: 95, evidence: "Added manually", selected: true });
+          inp.value = "";
+          openBriefModal(pk, ak);
+        }
+      });
+
+      document.getElementById("editProfileBtn").addEventListener("click", () => {
+        const p = state.activeProfile;
+        document.getElementById("profName").value = p.name;
+        document.getElementById("profId").value = p.id;
+        document.getElementById("profDomain").value = p.domain;
+        document.getElementById("profBaseDir").value = p.article_base_dir;
+        document.getElementById("profLang").value = p.language;
+        document.getElementById("profCountry").value = p.country;
+        document.getElementById("profTheme").value = p.theme || "mystic";
+        document.getElementById("profApiKey").value = state.apiKey;
+        document.getElementById("profileModal").classList.remove("hidden");
+      });
+
+      document.getElementById("newProfileBlankBtn").addEventListener("click", () => {
+        document.getElementById("profName").value = "My Website";
+        document.getElementById("profId").value = "my-website";
+        document.getElementById("profDomain").value = "https://example.com";
+        document.getElementById("profBaseDir").value = "blog";
+        document.getElementById("profTheme").value = "ocean";
+      });
+
+      document.getElementById("saveProfileBtn").addEventListener("click", () => {
+        const id = document.getElementById("profId").value.trim().toLowerCase().replace(/[^a-z0-9-]+/g, "-") || "custom";
+        let prof = state.profiles.find((x) => x.id === id);
+        if (!prof) {
+          prof = JSON.parse(JSON.stringify(DEFAULT_PROFILES[1]));
+          prof.id = id;
+          state.profiles.push(prof);
+        }
+        prof.name = document.getElementById("profName").value.trim() || "Project";
+        prof.domain = document.getElementById("profDomain").value.trim() || "https://example.com";
+        prof.article_base_dir = document.getElementById("profBaseDir").value.trim() || "articles";
+        prof.language = document.getElementById("profLang").value.trim() || "en";
+        prof.country = document.getElementById("profCountry").value.trim() || "us";
+        prof.theme = document.getElementById("profTheme").value || "mystic";
+        state.apiKey = document.getElementById("profApiKey").value.trim();
+        localStorage.setItem("seo_compass_llm_key", state.apiKey);
+        lsSet("profiles", state.profiles);
+        const selEl = document.getElementById("profileSelect");
+        selEl.innerHTML = state.profiles.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`).join("");
+        selEl.value = prof.id;
+        activateProfile(prof);
+        document.getElementById("profileModal").classList.add("hidden");
+        showToast(`Saved profile: ${prof.name}`);
+      });
+
+      document.getElementById("csvImportBtn").addEventListener("click", () => document.getElementById("csvModal").classList.remove("hidden"));
+      document.getElementById("csvFileInput").addEventListener("change", async (e) => {
+        const f = e.target.files?.[0];
+        if (f) document.getElementById("csvTextInput").value = await f.text();
+      });
+      document.getElementById("runCsvImportBtn").addEventListener("click", () => {
+        const lines = document.getElementById("csvTextInput").value.trim().split(/\r?\n/);
+        let cnt = 0;
+        lines.slice(1).forEach((ln) => {
+          const parts = ln.split(/,|\t/);
+          if (parts.length >= 2) {
+            const kw = parts[0].replace(/^"|"$/g, "").trim().toLowerCase();
+            const vol = parts[1].replace(/^"|"$/g, "").trim();
+            const kd = (parts[2] || "").replace(/^"|"$/g, "").trim();
+            if (kw) { state.importedMetrics[kw] = { volume: vol, kd }; cnt++; }
+          }
+        });
+        lsSet("csv_metrics", state.importedMetrics);
+        document.getElementById("csvModal").classList.add("hidden");
+        showToast(`Imported ${cnt} CSV keyword rows!`);
+      });
+
+      document.querySelectorAll(".modal-close").forEach((b) => b.addEventListener("click", () => document.getElementById(b.getAttribute("data-close")).classList.add("hidden")));
+      document.querySelectorAll(".modal-backdrop").forEach((bd) => bd.addEventListener("click", (e) => { if (e.target === bd) bd.classList.add("hidden"); }));
+    }
+
+    document.addEventListener("DOMContentLoaded", init);
+  })();
+  </script>
+</body>
+</html>
