@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "SEO-Compass Edge",
+  "version": "2.0.0",
+  "description": "Zero-framework SEO analyzer and AI brief generator overlay for Astro Insight.",
+  "action": {
+    "default_popup": "index.html",
+    "default_title": "Open SEO-Compass"
+  },
+  "permissions": [
+    "activeTab",
+    "storage"
+  ],
+  "host_permissions": [
+    "http://localhost:8000/*"
+  ]
+}

@@ -756,3 +756,29 @@ def research_article_keywords(
         }
     )
     return result
+
+
+# --- PHASE 2: PURE PYTHON NLP ---
+def extract_tfidf_ngrams(text_corpus: str, top_n: int = 20) -> list:
+    """Extracts highly relevant 2 and 3-word phrases using TF-IDF mathematical scoring, bypassing LLMs."""
+    try:
+        from sklearn.feature_extraction.text import TfidfVectorizer
+    except ImportError:
+        return [{"error": "scikit-learn not installed"}]
+    
+    if not text_corpus or len(text_corpus.strip()) < 50:
+        return []
+        
+    try:
+        # We focus on 2 and 3 word N-grams (e.g. "mercury retrograde", "3 card tarot")
+        vectorizer = TfidfVectorizer(ngram_range=(2, 3), stop_words='english', max_features=500)
+        X = vectorizer.fit_transform([text_corpus])
+        indices = X[0].indices
+        data = X[0].data
+        
+        feature_names = vectorizer.get_feature_names_out()
+        scores = [(feature_names[i], data[idx]) for idx, i in enumerate(indices)]
+        scores.sort(key=lambda x: x[1], reverse=True)
+        return [{"keyword": str(k), "score": round(float(s), 4)} for k, s in scores[:top_n]]
+    except Exception as e:
+        return [{"error": str(e)}]

@@ -735,3 +735,86 @@ def generate_smart_discovery_seeds(
                 suggestions.append({"seed": str(s), "reason": "Profile focus area", "category": "Core Topic"})
 
     return suggestions[:10]
+
+
+# --- PHASE 2: AUTOMATED INTERNAL LINK GRAPHING & CANNIBALIZATION ---
+import glob
+import os
+
+def check_local_cannibalization(repo_path: str, target_keyword: str) -> dict:
+    """
+    Scans local markdown/html files to count how many times a keyword is already targeted.
+    Prevents writing new articles that cannibalize existing content.
+    """
+    if not os.path.exists(repo_path):
+        return {"error": "Invalid repo path"}
+        
+    target_keyword_lower = target_keyword.lower()
+    occurrences = []
+    
+    # Check common text files
+    all_files = []
+    for ext in ["*.md", "*.html", "*.txt"]:
+        all_files.extend(glob.glob(os.path.join(repo_path, f"**/{ext}"), recursive=True))
+        
+    for file_path in all_files:
+        try:
+            with open(file_path, 'r', encoding='utf-8') as f:
+                content = f.read().lower()
+                count = content.count(target_keyword_lower)
+                if count > 0:
+                    occurrences.append({
+                        "file": os.path.basename(file_path), 
+                        "count": count
+                    })
+        except Exception:
+            pass # Skip binary or unreadable files
+            
+    occurrences.sort(key=lambda x: x["count"], reverse=True)
+    
+    return {
+        "keyword": target_keyword,
+        "total_files_mentioning": len(occurrences),
+        "cannibalization_risk": len(occurrences) > 3,
+        "top_occurrences": occurrences[:5]
+    }
+
+def build_internal_link_graph(repo_path: str, domain_url: str = "https://astroinsight.space") -> dict:
+    """
+    Builds a local knowledge graph of all articles. 
+    Can be used to automatically inject HTML <a href="..."> tags into new drafts.
+    """
+    link_graph = {}
+    if not os.path.exists(repo_path):
+        return link_graph
+        
+    all_files = []
+    for ext in ["*.md", "*.html"]:
+        all_files.extend(glob.glob(os.path.join(repo_path, f"**/{ext}"), recursive=True))
+        
+    for file_path in all_files:
+        try:
+            with open(file_path, 'r', encoding='utf-8') as f:
+                content = f.read().lower()
+                
+            filename = os.path.basename(file_path)
+            if filename == "index.html":
+                continue
+                
+            # Extract basic slug as default topic
+            slug = filename.replace('.md', '').replace('.html', '')
+            topic_hint = slug.replace('-', ' ')
+            
+            # Form relative URL
+            rel_path = os.path.relpath(file_path, repo_path).replace(os.sep, '/')
+            full_url = f"{domain_url}/{rel_path}"
+            
+            link_graph[topic_hint] = {
+                "file": filename,
+                "url": full_url,
+                "content_length": len(content)
+            }
+        except Exception:
+            continue
+            
+    return link_graph

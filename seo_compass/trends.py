@@ -311,3 +311,28 @@ def _downsample_series(values: list[int], buckets: int = 12) -> list[int]:
         chunk = values[start:end]
         out.append(int(round(sum(chunk) / len(chunk))))
     return out
+
+
+# --- PHASE 2: TREND VELOCITY MOMENTUM ---
+def calculate_trend_velocity(trends_data_timeline: list) -> dict:
+    """
+    Calculates the 'Velocity Metric' of a trend (e.g. subtracting last week's score from this week's).
+    A positive velocity indicates a surging topic that should be prioritized.
+    """
+    if not trends_data_timeline or len(trends_data_timeline) < 2:
+        return {"current_interest": 0, "velocity": 0, "surging": False}
+        
+    try:
+        recent = float(trends_data_timeline[-1].get("value", 0))
+        previous = float(trends_data_timeline[-2].get("value", 0))
+        velocity = recent - previous
+        
+        return {
+            "current_interest": recent,
+            "previous_interest": previous,
+            "velocity": round(velocity, 2),
+            "surging": velocity > 10.0,
+            "fading": velocity < -10.0
+        }
+    except Exception:
+        return {"current_interest": 0, "velocity": 0, "surging": False}

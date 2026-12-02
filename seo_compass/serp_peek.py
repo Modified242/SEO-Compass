@@ -392,3 +392,35 @@ async def inspect_serp_top10_async(
 
 def inspect_serp_top10(keyword: str, db: CompassDB, fetch_headings: bool = True) -> dict[str, Any]:
     return run_async(inspect_serp_top10_async(keyword=keyword, db=db, fetch_headings=fetch_headings))
+
+
+# --- PHASE 2: NATIVE KEYWORD FREQUENCY SCORING ---
+def calculate_serp_keyword_density(keyword: str, serp_results: list) -> dict:
+    """
+    Triangulates keyword importance by counting exact occurrences across SERP top 10 titles and snippets.
+    Avoids expensive API calls by relying on locally parsed data.
+    """
+    if not keyword or not serp_results:
+        return {"keyword": keyword, "serp_frequency_score": 0, "title_matches": 0, "snippet_matches": 0}
+        
+    keyword_lower = keyword.lower()
+    title_matches = 0
+    snippet_matches = 0
+    
+    for result in serp_results:
+        title = result.get("title", "").lower()
+        snippet = result.get("snippet", "").lower()
+        
+        title_matches += title.count(keyword_lower)
+        snippet_matches += snippet.count(keyword_lower)
+        
+    # Titles carry double weight in SERP presence
+    density_score = (title_matches * 2) + snippet_matches
+    
+    return {
+        "keyword": keyword,
+        "serp_frequency_score": density_score,
+        "title_matches": title_matches,
+        "snippet_matches": snippet_matches,
+        "high_competition": density_score > 15
+    }
