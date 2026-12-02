@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from .article_keywords import research_article_keywords
+from .article_keywords import extract_keywords, research_article_keywords
 from .astro_radar import auto_draft_upcoming_transit_briefs, get_upcoming_celestial_events
 from .async_http import HAS_AIOHTTP, run_async
 from .autocomplete import harvest_autocomplete_async, harvest_oracle_questions
@@ -55,6 +55,33 @@ async def _harvest_multiple_seeds_async(
         for sd in seeds
     ]
     return list(await asyncio.gather(*tasks))
+
+
+def _normalize_extraction_mode(raw_mode: Any) -> str:
+    mode = str(raw_mode or "consensus").strip().lower()
+    return "edge" if mode == "edge" else "consensus"
+
+
+def _build_articles_corpus(serp_data: dict[str, Any] | None) -> list[str]:
+    if not serp_data or not isinstance(serp_data.get("results"), list):
+        return []
+    corpus: list[str] = []
+    for row in serp_data["results"]:
+        if not isinstance(row, dict):
+            continue
+        combined = " ".join(
+            part
+            for part in (
+                str(row.get("title") or "").strip(),
+                str(row.get("snippet") or "").strip(),
+                " ".join(str(h) for h in (row.get("headings") or [])),
+                str(row.get("body_text") or "").strip(),
+            )
+            if part
+        )
+        if combined:
+            corpus.append(combined)
+    return corpus
 
 
 def create_handler(ctx: CompassAppContext) -> type[BaseHTTPRequestHandler]:
@@ -227,6 +254,9 @@ def create_handler(ctx: CompassAppContext) -> type[BaseHTTPRequestHandler]:
                     self._send_json({"error": "Profile not found"}, 404)
                     return
 
+                # 1. Read extraction mode from frontend payload (default to consensus)
+                extraction_mode = _normalize_extraction_mode(body.get("extraction_mode"))
+
                 raw_seeds = body.get("seeds")
                 if isinstance(raw_seeds, list):
                     seeds = [str(s).strip() for s in raw_seeds if str(s).strip()]
@@ -240,6 +270,7 @@ def create_handler(ctx: CompassAppContext) -> type[BaseHTTPRequestHandler]:
 
                 deep_mode = bool(body.get("deep_mode", False))
                 run_trends = bool(body.get("trends_enabled", prof["toggles"].get("trends_enabled", True)))
+                run_serp = bool(body.get("serp_enabled", prof["toggles"].get("serp_peek_enabled", True)))
 
                 harvest_list = run_async(
                     _harvest_multiple_seeds_async(
@@ -277,6 +308,18 @@ def create_handler(ctx: CompassAppContext) -> type[BaseHTTPRequestHandler]:
                 clusters = scored["clusters"]
                 ctx.db.save_search_history(prof["id"], ", ".join(seeds[:4]), clusters)
 
+                # 2. Pass Top-20 SERP article corpus to the dual-mode TF-IDF engine
+                raw_corpus = body.get("articles_corpus")
+                if isinstance(raw_corpus, list):
+                    articles_corpus = [str(doc) for doc in raw_corpus if isinstance(doc, str)]
+                elif run_serp:
+                    serp_data = inspect_serp_top10(seeds[0], ctx.db, fetch_headings=True)
+                    articles_corpus = _build_articles_corpus(serp_data)
+                else:
+                    articles_corpus = []
+
+                keywords_data = extract_keywords(articles_corpus, mode=extraction_mode)
+
                 self._send_json(
                     {
                         "profile_id": prof["id"],
@@ -290,6 +333,9 @@ def create_handler(ctx: CompassAppContext) -> type[BaseHTTPRequestHandler]:
                         "repo_page_count": repo_scan["page_count"],
                         "recommendations": scored["recommendations"],
                         "clusters": clusters,
+                        "keywords": keywords_data,
+                        "mode_used": extraction_mode,
+                        "serp_corpus_count": len(articles_corpus),
                     }
                 )
                 return
@@ -318,6 +364,8 @@ def create_handler(ctx: CompassAppContext) -> type[BaseHTTPRequestHandler]:
                     self._send_json({"error": "cluster.primary_keyword is required"}, 400)
                     return
 
+                extraction_mode = _normalize_extraction_mode(body.get("extraction_mode"))
+
                 if article_keywords is None:
                     repo_scan = scan_repository(prof.get("repo_path", ""))
                     run_serp = bool(prof["toggles"].get("serp_peek_enabled", True))
@@ -333,6 +381,7 @@ def create_handler(ctx: CompassAppContext) -> type[BaseHTTPRequestHandler]:
                         trends_engine=ctx.trends,
                         run_serp=run_serp,
                         run_trends=run_trends_in_brief,
+                        extraction_mode=extraction_mode,
                     )
 
                 brief = generate_content_brief(
@@ -343,6 +392,8 @@ def create_handler(ctx: CompassAppContext) -> type[BaseHTTPRequestHandler]:
                     llm_client=ctx.llm,
                     use_llm_cascade=bool(body.get("use_llm", True)),
                 )
+                brief["mode_used"] = extraction_mode
+                brief["keywords"] = (article_keywords or {}).get("tfidf_keywords", [])
                 self._send_json(brief)
                 return
 

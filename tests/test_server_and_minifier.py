@@ -90,3 +90,50 @@ class TestServerLLMAndMinifier(unittest.TestCase):
             code, body = dispatch_http(handler_cls, "GET /js/app.js HTTP/1.1\r\nHost: localhost\r\n\r\n")
             self.assertEqual(code, 200)
             self.assertIn('from "./state.js"', body)
+
+            # Verify /api/research routes extraction_mode and returns keywords + mode_used
+            ctx.db.set_cache(
+                "autocomplete:v2:en:us:0:sagittarius tarot",
+                "autocomplete",
+                {
+                    "seed": "sagittarius tarot",
+                    "prompt_count": 1,
+                    "keywords": [
+                        {
+                            "keyword": "sagittarius tarot card",
+                            "chrome_relevance": 900,
+                            "suggest_score": 82.0,
+                            "best_rank": 1,
+                            "hit_count": 2,
+                        }
+                    ],
+                },
+                ttl_seconds=3600,
+            )
+            payload = json.dumps(
+                {
+                    "profile_id": "astro-insight",
+                    "seeds": ["sagittarius tarot"],
+                    "extraction_mode": "edge",
+                    "trends_enabled": False,
+                    "serp_enabled": False,
+                    "articles_corpus": [
+                        "Sagittarius tarot card mastery covers temperance alchemy, celestial fire wisdom, and rider waite symbolism.",
+                        "General tarot spreads explain major arcana archetypes, upright meanings, and beginner journaling routines.",
+                    ],
+                }
+            )
+            req = (
+                "POST /api/research HTTP/1.1\r\n"
+                "Host: localhost\r\n"
+                "Content-Type: application/json\r\n"
+                f"Content-Length: {len(payload.encode('utf-8'))}\r\n\r\n"
+                f"{payload}"
+            )
+            code, body = dispatch_http(handler_cls, req)
+            self.assertEqual(code, 200)
+            parsed = json.loads(body)
+            self.assertEqual(parsed["mode_used"], "edge")
+            self.assertIn("keywords", parsed)
+            self.assertIsInstance(parsed["keywords"], list)
+            self.assertEqual(parsed["serp_corpus_count"], 2)

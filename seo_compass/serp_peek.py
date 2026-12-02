@@ -1,9 +1,10 @@
-"""Async Live SERP Top-10 Competitor Peek, Weak-Spot Detector & Article Corpus Extractor.
+"""Async Live SERP Top-20 Competitor Peek, Weak-Spot Detector & Article Corpus Extractor.
 
 Architecture:
 - Uses `asyncio` + `AsyncHttpClient` (`aiohttp` with stdlib fallback) for non-blocking I/O.
 - Supports optional Serper.dev (`SERPER_API_KEY`) or Brave Search (`BRAVE_SEARCH_API_KEY`) APIs
   before gracefully falling back to public DuckDuckGo HTML search.
+- Fetches up to 20 organic results (filtering Wikipedia and academic domains) to power Consensus Mode.
 - Implements aggressive 72h caching + Stale-While-Error recovery (`allow_stale=True`).
 """
 
@@ -47,6 +48,14 @@ MEGA_AUTHORITY_DOMAINS = {
 }
 
 SKIP_CONTENT_TAGS = {"script", "style", "nav", "footer", "header", "aside", "noscript", "svg", "form"}
+
+BLOCKED_SERP_DOMAINS = (
+    "wikipedia.org",
+    ".edu",
+    "researchgate.net",
+)
+
+DEFAULT_SERP_RESULT_COUNT = 20
 
 
 class _DDGLiteParser(HTMLParser):
@@ -195,6 +204,13 @@ def _extract_domain(url: str) -> str:
         return ""
 
 
+def _is_blocked_serp_url(url: str) -> bool:
+    """Filter out Wikipedia and academic/reference domains from SERP corpus extraction."""
+    domain = _extract_domain(url)
+    target = domain or url.lower()
+    return any(blocked in target for blocked in BLOCKED_SERP_DOMAINS)
+
+
 async def _fetch_page_corpus_async(http: AsyncHttpClient, url: str) -> dict[str, Any]:
     try:
         resp = await http.get(url, timeout=3.5, max_bytes=240_000)
@@ -212,7 +228,9 @@ async def _fetch_page_corpus_async(http: AsyncHttpClient, url: str) -> dict[str,
 
 
 async def _fetch_organic_candidates_async(
-    http: AsyncHttpClient, clean_kw: str
+    http: AsyncHttpClient,
+    clean_kw: str,
+    num_results: int = DEFAULT_SERP_RESULT_COUNT,
 ) -> tuple[list[dict[str, str]], str]:
     """Try optional Serper / Brave Search APIs if configured in `.env`, else DuckDuckGo HTML."""
     serper_key = get_env("SERPER_API_KEY")
@@ -221,7 +239,7 @@ async def _fetch_organic_candidates_async(
             resp = await http.post_json(
                 "https://google.serper.dev/search",
                 headers={"X-API-KEY": serper_key},
-                json_body={"q": clean_kw, "num": 10},
+                json_body={"q": clean_kw, "num": num_results},
                 timeout=6.0,
             )
             organic = resp.json().get("organic") or []
@@ -232,17 +250,17 @@ async def _fetch_organic_candidates_async(
                     "snippet": str(r.get("snippet") or ""),
                 }
                 for r in organic
-                if r.get("link") and r.get("title")
+                if r.get("link") and r.get("title") and not _is_blocked_serp_url(str(r.get("link")))
             ]
             if rows:
-                return rows[:10], "live_serper"
+                return rows[:num_results], "live_serper"
         except Exception:
             pass
 
     brave_key = get_env("BRAVE_SEARCH_API_KEY")
     if brave_key:
         try:
-            qs = urllib.parse.urlencode({"q": clean_kw, "count": "10"})
+            qs = urllib.parse.urlencode({"q": clean_kw, "count": str(num_results)})
             resp = await http.get(
                 f"https://api.search.brave.com/res/v1/web/search?{qs}",
                 headers={"X-Subscription-Token": brave_key, "Accept": "application/json"},
@@ -256,10 +274,10 @@ async def _fetch_organic_candidates_async(
                     "snippet": str(r.get("description") or ""),
                 }
                 for r in web_results
-                if r.get("url") and r.get("title")
+                if r.get("url") and r.get("title") and not _is_blocked_serp_url(str(r.get("url")))
             ]
             if rows:
-                return rows[:10], "live_brave"
+                return rows[:num_results], "live_brave"
         except Exception:
             pass
 
@@ -276,17 +294,23 @@ async def _fetch_organic_candidates_async(
 
     parser = _DDGLiteParser()
     parser.feed(resp.text)
-    return parser.results[:10], "live"
+    filtered = [r for r in parser.results if not _is_blocked_serp_url(r["url"])]
+    return filtered[:num_results], "live"
 
 
 async def inspect_serp_top10_async(
     keyword: str,
     db: CompassDB,
     fetch_headings: bool = True,
+    num_results: int = DEFAULT_SERP_RESULT_COUNT,
 ) -> dict[str, Any]:
-    """Non-blocking async SERP Top-10 inspection with aggressive 72h caching & stale recovery."""
+    """Non-blocking async SERP Top-20 inspection with aggressive 72h caching & stale recovery."""
     clean_kw = " ".join(keyword.strip().lower().split())
-    cache_key = f"serp:v3:{int(fetch_headings)}:{clean_kw}"
+    cache_key = (
+        f"serp:v3:{int(fetch_headings)}:{clean_kw}"
+        if num_results == DEFAULT_SERP_RESULT_COUNT
+        else f"serp:v3:{int(fetch_headings)}:{num_results}:{clean_kw}"
+    )
     cached = db.get_cache(cache_key)
     if isinstance(cached, dict):
         cached["source_status"] = "cached"
@@ -295,7 +319,9 @@ async def inspect_serp_top10_async(
     concurrency = get_env_int("SEO_COMPASS_HTTP_CONCURRENCY", 8)
     try:
         async with AsyncHttpClient(concurrency=concurrency, default_timeout=6.5) as http:
-            organic_rows, provider_status = await _fetch_organic_candidates_async(http, clean_kw)
+            organic_rows, provider_status = await _fetch_organic_candidates_async(
+                http, clean_kw, num_results=num_results
+            )
             if provider_status == "challenge_gated":
                 stale = db.get_cache(cache_key, allow_stale=True)
                 if isinstance(stale, dict):
@@ -317,7 +343,7 @@ async def inspect_serp_top10_async(
             giants = 0
             fetch_targets: list[tuple[int, str]] = []
 
-            for idx, item in enumerate(organic_rows[:10]):
+            for idx, item in enumerate(organic_rows[:num_results]):
                 domain = _extract_domain(item["url"])
                 is_ugc = any(f in domain for f in FORUM_AND_UGC_DOMAINS)
                 is_giant = any(g in domain for g in MEGA_AUTHORITY_DOMAINS)
@@ -330,7 +356,7 @@ async def inspect_serp_top10_async(
                 else:
                     tier = "niche_site"
 
-                if fetch_headings and len(fetch_targets) < 5 and tier != "weak_spot_ugc":
+                if fetch_headings and len(fetch_targets) < num_results and tier != "weak_spot_ugc":
                     fetch_targets.append((idx, item["url"]))
 
                 top_rows.append(
@@ -374,12 +400,13 @@ async def inspect_serp_top10_async(
         }
 
     niche_count = max(0, len(top_rows) - weak_spots - giants)
+    total_count = max(1, len(top_rows))
     if weak_spots >= 2 or (giants <= 2 and niche_count >= 5):
         openness_level = "high"
         openness_label = f"High Openness ({weak_spots} UGC/Forum, {niche_count} Indie sites)"
-    elif giants >= 6:
+    elif giants >= max(6, int(total_count * 0.6)):
         openness_level = "low"
-        openness_label = f"Tough SERP ({giants}/10 Mega-Publishers)"
+        openness_label = f"Tough SERP ({giants}/{total_count} Mega-Publishers)"
     else:
         openness_level = "medium"
         openness_label = f"Moderate SERP ({niche_count} Indie, {weak_spots} UGC, {giants} Giants)"
@@ -400,14 +427,51 @@ async def inspect_serp_top10_async(
     return payload
 
 
-def inspect_serp_top10(keyword: str, db: CompassDB, fetch_headings: bool = True) -> dict[str, Any]:
-    return run_async(inspect_serp_top10_async(keyword=keyword, db=db, fetch_headings=fetch_headings))
+def inspect_serp_top10(
+    keyword: str,
+    db: CompassDB,
+    fetch_headings: bool = True,
+    num_results: int = DEFAULT_SERP_RESULT_COUNT,
+) -> dict[str, Any]:
+    return run_async(
+        inspect_serp_top10_async(
+            keyword=keyword,
+            db=db,
+            fetch_headings=fetch_headings,
+            num_results=num_results,
+        )
+    )
+
+
+def fetch_serp_urls(
+    query: str,
+    db: CompassDB | None = None,
+    num_results: int = DEFAULT_SERP_RESULT_COUNT,
+) -> list[str]:
+    """Fetch up to 20 organic SERP URLs with Wikipedia and academic domain blockers applied."""
+    clean_kw = " ".join(query.strip().lower().split())
+    if not clean_kw:
+        return []
+    if db is not None:
+        serp = inspect_serp_top10(clean_kw, db, fetch_headings=False, num_results=num_results)
+        raw_urls = [str(r.get("url") or "") for r in (serp.get("results") or []) if r.get("url")]
+    else:
+        async def _fetch_direct() -> list[str]:
+            concurrency = get_env_int("SEO_COMPASS_HTTP_CONCURRENCY", 8)
+            async with AsyncHttpClient(concurrency=concurrency, default_timeout=6.5) as http:
+                rows, _ = await _fetch_organic_candidates_async(http, clean_kw, num_results=num_results)
+                return [r["url"] for r in rows if r.get("url")]
+
+        raw_urls = run_async(_fetch_direct())
+
+    filtered_urls = [url for url in raw_urls if not _is_blocked_serp_url(url)]
+    return filtered_urls[:num_results]
 
 
 # --- PHASE 2: NATIVE KEYWORD FREQUENCY SCORING ---
 def calculate_serp_keyword_density(keyword: str, serp_results: list) -> dict:
     """
-    Triangulates keyword importance by counting exact occurrences across SERP top 10 titles and snippets.
+    Triangulates keyword importance by counting exact occurrences across SERP top 20 titles and snippets.
     Avoids expensive API calls by relying on locally parsed data.
     """
     if not keyword or not serp_results:

@@ -234,7 +234,7 @@ def extract_serp_in_topic_concepts(serp_data: dict[str, Any] | None, pk_clean: s
         return {}
 
     pk_stems = {_stem(w) for w in _tokenize_meaningful(pk_clean)}
-    results = serp_data["results"][:8]
+    results = serp_data["results"][:20]
     doc_phrase_sets: list[set[str]] = []
     heading_phrases: Counter[str] = Counter()
     bold_phrases: Counter[str] = Counter()
@@ -647,12 +647,14 @@ def research_article_keywords(
     trends_engine: AnchorTrendsEngine | None = None,
     run_serp: bool = True,
     run_trends: bool = False,
+    extraction_mode: str = "consensus",
 ) -> dict[str, Any]:
     """Full live In-Topic Keyword Research pipeline triggered when opening an Article Brief:
-    1. Fetch / reuse Top-10 SERP Competitor Articles & mine recurring in-topic concepts/H2s.
+    1. Fetch / reuse Top-20 SERP Competitor Articles & mine recurring in-topic concepts/H2s.
     2. Merge Domain & Repo Pillar sub-concepts.
     3. Validate sub-concepts + topical questions via live Google Chrome Suggest (`client=chrome`).
     4. Optionally check Google Trends interest share vs the primary keyword.
+    5. Run the Dual-Mode TF-IDF engine (`consensus` vs `edge`) over the SERP corpus.
     """
     pk = " ".join(primary_keyword.strip().lower().split())
     fp = compute_angle_fingerprint(pk)
@@ -743,7 +745,24 @@ def research_article_keywords(
                     trends_metrics=t_res["metrics"],
                 )
 
-    serp_docs_analyzed = len((active_serp or {}).get("results") or [])
+    serp_results = (active_serp or {}).get("results") or []
+    serp_docs_analyzed = len(serp_results)
+    normalized_mode = "edge" if str(extraction_mode).strip().lower() == "edge" else "consensus"
+    articles_corpus = [
+        " ".join(
+            part
+            for part in (
+                str(r.get("title") or "").strip(),
+                str(r.get("snippet") or "").strip(),
+                " ".join(str(h) for h in (r.get("headings") or [])),
+                str(r.get("body_text") or "").strip(),
+            )
+            if part
+        )
+        for r in serp_results
+    ]
+    tfidf_keywords = extract_keywords(articles_corpus, mode=normalized_mode)
+
     result.update(
         {
             "serp_status": (active_serp or {}).get("source_status", "skipped"),
@@ -753,80 +772,66 @@ def research_article_keywords(
             "suggest_prompts_run": prompt_count,
             "autocomplete_status": ac_status,
             "trends_status": trends_status,
+            "mode_used": normalized_mode,
+            "tfidf_keywords": tfidf_keywords,
         }
     )
     return result
 
 
-# --- PHASE 2: PURE PYTHON NLP ---
-def extract_tfidf_ngrams(text_corpus: str, top_n: int = 20) -> list:
-    """Extracts highly relevant 2 and 3-word phrases using TF-IDF mathematical scoring, bypassing LLMs."""
-    try:
-        from sklearn.feature_extraction.text import TfidfVectorizer
-    except ImportError:
-        return [{"error": "scikit-learn not installed"}]
-    
-    if not text_corpus or len(text_corpus.strip()) < 50:
-        return []
-        
-    try:
-        # We focus on 2 and 3 word N-grams (e.g. "mercury retrograde", "3 card tarot")
-        vectorizer = TfidfVectorizer(ngram_range=(2, 3), stop_words='english', max_features=500)
-        X = vectorizer.fit_transform([text_corpus])
-        indices = X[0].indices
-        data = X[0].data
-        
-        feature_names = vectorizer.get_feature_names_out()
-        scores = [(feature_names[i], data[idx]) for idx, i in enumerate(indices)]
-        scores.sort(key=lambda x: x[1], reverse=True)
-        return [{"keyword": str(k), "score": round(float(s), 4)} for k, s in scores[:top_n]]
-    except Exception as e:
-        return [{"error": str(e)}]
-
-
-def find_competitive_edge_keywords(top_article: str, competitor_articles: list, top_n: int = 15) -> list:
+# --- PHASE 2: PURE PYTHON NLP (DUAL-MODE TF-IDF ENGINE) ---
+def extract_keywords(
+    articles: list[str],
+    mode: str = "consensus",
+    top_n: int = 30,
+) -> list[dict[str, Any]]:
     """
-    Compares the #1 ranking article against the baseline (competitors #2-10).
-    Returns the exact 2-word and 3-word phrases that gave the winner its edge.
+    Dual-Mode Keyword Extraction Engine using TF-IDF.
     """
     try:
         from sklearn.feature_extraction.text import TfidfVectorizer
+        import numpy as np
     except ImportError:
-        return [{"error": "scikit-learn not installed"}]
+        return [{"error": "scikit-learn or numpy not installed"}]
 
-    if not top_article or not competitor_articles:
+    if not articles or len(articles) == 0:
         return []
 
-    # Merge all lower-ranking competitors into one giant baseline corpus
-    baseline_corpus = " ".join(competitor_articles)
+    # Filter out empty documents
+    valid_articles = [a for a in articles if isinstance(a, str) and len(a.strip()) > 50]
+    if not valid_articles:
+        return []
 
-    # Initialize TF-IDF for 2 and 3 word phrases (ignoring common fluff words)
-    vectorizer = TfidfVectorizer(ngram_range=(2, 3), stop_words="english", max_features=2000)
+    vectorizer = TfidfVectorizer(
+        ngram_range=(2, 3),
+        stop_words="english",
+        sublinear_tf=True,
+        max_features=2000,
+    )
 
     try:
-        # Document 0 is our Winner. Document 1 is the Losers' Average.
-        tfidf_matrix = vectorizer.fit_transform([top_article, baseline_corpus])
-        feature_names = vectorizer.get_feature_names_out()
+        tfidf_matrix = vectorizer.fit_transform(valid_articles)
+    except ValueError:
+        return []
 
-        winner_scores = tfidf_matrix[0].toarray()[0]
-        baseline_scores = tfidf_matrix[1].toarray()[0]
+    feature_names = vectorizer.get_feature_names_out()
+    dense_matrix = tfidf_matrix.toarray()
 
-        edge_keywords = []
-        for i, phrase in enumerate(feature_names):
-            # Calculate the "Gap": Winner's score minus the Baseline's score
-            edge_score = winner_scores[i] - baseline_scores[i]
+    if mode == "edge" and len(valid_articles) > 1:
+        # Mode B (Edge): Isolate #1 result vs Average of the rest
+        winner_scores = dense_matrix[0]
+        baseline_scores = np.mean(dense_matrix[1:], axis=0)
+        final_scores = winner_scores - baseline_scores
+    else:
+        # Mode A (Consensus): Average across the entire Top 20 corpus
+        final_scores = np.mean(dense_matrix, axis=0)
 
-            # If the score is highly positive, it means the winner heavily optimized
-            # for this phrase, but the competitors completely missed it.
-            if edge_score > 0.03:
-                edge_keywords.append({
-                    "keyword": str(phrase),
-                    "edge_score": round(float(edge_score), 4),
-                })
+    keyword_scores = list(zip(feature_names, final_scores))
 
-        # Sort by the biggest mathematical edge
-        edge_keywords.sort(key=lambda x: x["edge_score"], reverse=True)
-        return edge_keywords[:top_n]
-
-    except Exception as e:
-        return [{"error": str(e)}]
+    # Sort descending and filter out negative edge scores
+    sorted_keywords = sorted(keyword_scores, key=lambda x: x[1], reverse=True)
+    return [
+        {"keyword": str(k), "score": round(float(s), 4)}
+        for k, s in sorted_keywords
+        if s > 0.01
+    ][:top_n]

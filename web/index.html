@@ -48,10 +48,10 @@
         <span class="toggle-text">📈 Anchor Trends</span>
       </label>
 
-      <label class="toggle-chip" title="Enable live Top-10 organic SERP inspection, competitor H2 extraction, and Forum Weak-Spot detection">
+      <label class="toggle-chip" title="Enable live Top-20 organic SERP inspection, competitor H2 extraction, and Forum Weak-Spot detection">
         <input type="checkbox" id="toggleSerp" checked>
         <span class="toggle-slider"></span>
-        <span class="toggle-text">🔍 Live Top-10 SERP Peek</span>
+        <span class="toggle-text">🔍 Live Top-20 SERP Peek</span>
       </label>
 
       <label class="toggle-chip" title="Show the Editorial Kanban Board (planned items also feed into the Duplicate Angle Shield)">
@@ -99,6 +99,11 @@
             autocomplete="off"
           >
         </div>
+        <!-- NEW: Dual-Mode Toggle -->
+        <select id="extraction-mode" class="select-control ui-toggle" aria-label="Keyword Extraction Mode" title="Switch TF-IDF Keyword Extraction Mode">
+          <option value="consensus" selected>Consensus (Top 20)</option>
+          <option value="edge">Edge (Compare #1)</option>
+        </select>
         <label class="deep-check" title="Query all 26 A–Z alphabet completions per seed">
           <input type="checkbox" id="deepModeCheck">
           <span>Deep A–Z</span>
@@ -131,6 +136,17 @@
         <div class="modifier-radar-title">🔬 High-Signal Sub-Topic Modifiers Found Inside This Search:</div>
         <div id="modifierRadarChips" class="chips-wrap"></div>
       </div>
+    </section>
+
+    <!-- Dual-Mode TF-IDF Keyword Extraction Panel -->
+    <section id="extractedKeywordsSection" class="panel hidden">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">🧬 Dual-Mode TF-IDF Keywords <span class="badge badge-purple" id="keywordsModeBadge">Consensus (Top 20)</span></h2>
+          <p class="panel-desc" id="keywords-subtitle">Scored by Top 20 Frequency</p>
+        </div>
+      </div>
+      <div id="keyword-list" class="kw-list"></div>
     </section>
 
     <!-- Results Filter & Telemetry Strip -->
@@ -249,11 +265,11 @@
     </div>
   </div>
 
-  <!-- Modal: Live SERP Top-10 Competitor Peek -->
+  <!-- Modal: Live SERP Top-20 Competitor Peek -->
   <div id="serpModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal-card modal-lg">
       <div class="modal-header">
-        <h3 id="serpModalTitle">Live Top-10 SERP Competitor Peek</h3>
+        <h3 id="serpModalTitle">Live Top-20 SERP Competitor Peek</h3>
         <button class="modal-close" data-close="serpModal">&times;</button>
       </div>
       <div class="modal-body" id="serpModalBody"></div>

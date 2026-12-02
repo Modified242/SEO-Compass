@@ -1,6 +1,6 @@
 /* Modals: Content Brief + In-Article Picker, SERP Peek, Repo Social Audit & Oracle Q&A Miner (ES6 Module) */
 
-import { apiFetch } from "./api.js";
+import { apiFetch, getExtractionMode } from "./api.js";
 import { state } from "./state.js";
 import { escapeHtml, showToast } from "./utils.js";
 
@@ -17,9 +17,11 @@ export async function openBriefForKeyword(primaryKw, opts = {}) {
   document.getElementById("briefModalTitle").textContent = `📝 Content Brief & In-Topic Keywords: "${cluster.primary_keyword}"`;
   modal.classList.remove("hidden");
 
+  const extractionMode = getExtractionMode();
+  const akCacheKey = `${primaryKw}::${extractionMode}`;
   const cachedAk = opts.forceRefresh
     ? null
-    : opts.articleKeywords || state.articleKeywordsCache[primaryKw] || null;
+    : opts.articleKeywords || state.articleKeywordsCache[akCacheKey] || null;
   const isLiveFetch = !cachedAk || !!opts.runTrends;
 
   if (isLiveFetch) {
@@ -38,10 +40,12 @@ export async function openBriefForKeyword(primaryKw, opts = {}) {
         serp_data: serpData,
         article_keywords: opts.runTrends ? null : cachedAk,
         run_trends: !!opts.runTrends,
+        extraction_mode: extractionMode,
       }),
     });
     state.activeBriefData = brief;
     if (brief.article_keywords) {
+      state.articleKeywordsCache[akCacheKey] = brief.article_keywords;
       state.articleKeywordsCache[primaryKw] = brief.article_keywords;
     }
 
@@ -155,8 +159,8 @@ function renderInBriefKeywordPicker(primaryKw, ak) {
 export async function openSerpPeekForKeyword(primaryKw, onUpdated = null) {
   const modal = document.getElementById("serpModal");
   const body = document.getElementById("serpModalBody");
-  document.getElementById("serpModalTitle").textContent = `🔍 Live Top-10 SERP: "${primaryKw}"`;
-  body.innerHTML = `<p class="muted-note">Fetching live organic top 10 &amp; extracting competitor headings...</p>`;
+  document.getElementById("serpModalTitle").textContent = `🔍 Live Top-20 SERP: "${primaryKw}"`;
+  body.innerHTML = `<p class="muted-note">Fetching live organic top 20 &amp; extracting competitor headings...</p>`;
   modal.classList.remove("hidden");
 
   try {

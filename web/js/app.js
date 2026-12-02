@@ -1,11 +1,12 @@
 /* SEO Compass — Main ES6 Entrypoint Module */
 
-import { apiFetch } from "./api.js";
+import { apiFetch, generateBrief } from "./api.js";
 import { applyThemeAttributes, state, toggleColorMode } from "./state.js";
 import {
   buildFallbackRecommendationsFromClusters,
   populateAngleFilterOptions,
   renderClustersTable,
+  renderKeywords,
   renderRecommendationsPanel,
 } from "./ui_clusters.js";
 import {
@@ -171,14 +172,12 @@ async function runKeywordResearch() {
   btn.textContent = "⏳ Harvesting & Scoring...";
 
   try {
-    const res = await apiFetch("/api/research", {
-      method: "POST",
-      body: JSON.stringify({
-        profile_id: state.activeProfile.id,
-        seed: seedRaw,
-        deep_mode: document.getElementById("deepModeCheck").checked,
-        trends_enabled: document.getElementById("toggleTrends").checked,
-      }),
+    const res = await generateBrief(seedRaw, {
+      profile_id: state.activeProfile.id,
+      seed: seedRaw,
+      deep_mode: document.getElementById("deepModeCheck").checked,
+      trends_enabled: document.getElementById("toggleTrends").checked,
+      serp_enabled: document.getElementById("toggleSerp").checked,
     });
 
     state.clusters = res.clusters || [];
@@ -187,6 +186,7 @@ async function runKeywordResearch() {
     state.lastTelemetry = res;
     populateAngleFilterOptions();
     renderRecommendationsPanel(runSeedFromChip);
+    renderKeywords(res);
     document.getElementById("resultsSection").classList.remove("hidden");
     renderClustersTable();
     await refreshHistory();
@@ -244,6 +244,7 @@ function bindEvents() {
       state.clusters = [];
       state.recommendations = null;
       document.getElementById("recommendationsSection").classList.add("hidden");
+      document.getElementById("extractedKeywordsSection").classList.add("hidden");
       document.getElementById("resultsSection").classList.add("hidden");
       await activateProfile(chosen);
     }

@@ -8,6 +8,7 @@
   --bg-subbar: rgba(17, 24, 39, 0.78);
   --bg-panel: rgba(17, 24, 39, 0.94);
   --bg-panel-solid: #111827;
+  --bg-surface: var(--bg-panel-solid);
   --bg-elevated: #1e293b;
   --bg-hover: #263449;
   --bg-row-hover: rgba(30, 41, 59, 0.45);
@@ -252,6 +253,11 @@ body {
 .btn-ghost:hover:not(:disabled) { border-color: var(--border-strong); background: var(--bg-hover); }
 
 .select-control, .input-control, .select-sm, .input-sm { background: var(--bg-base); color: var(--text-main); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); padding: 7px 11px; font-size: 13px; outline: none; }
+.ui-toggle { background: var(--bg-surface); color: var(--text-main); border: 1px solid var(--border-strong); border-radius: var(--radius-md); padding: 10px 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.ui-toggle:focus { border-color: var(--accent); }
+.kw-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.kw-tag { display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px; border-radius: var(--radius-pill); background: var(--bg-elevated); border: 1px solid var(--border-strong); color: var(--text-main); font-size: 12.5px; font-weight: 500; }
+.kw-tag .score { font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: var(--status-cyan-text); background: var(--status-cyan-bg); border: 1px solid var(--status-cyan-border); padding: 1px 6px; border-radius: var(--radius-pill); }
 .input-control { width: 100%; }
 
 /* Clusters Table */

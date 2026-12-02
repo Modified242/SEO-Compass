@@ -146,6 +146,51 @@ export function populateAngleFilterOptions() {
       .join("");
 }
 
+export function renderKeywords(data) {
+  const section = document.getElementById("extractedKeywordsSection");
+  const modeSelector = document.getElementById("extraction-mode");
+  const subtitleEl = document.getElementById("keywords-subtitle");
+  const badgeEl = document.getElementById("keywordsModeBadge");
+  const container = document.getElementById("keyword-list");
+
+  const activeMode =
+    (data && data.mode_used) || (modeSelector ? modeSelector.value : "consensus");
+
+  // Dynamic UI subtitle routing
+  if (subtitleEl) {
+    subtitleEl.textContent =
+      activeMode === "consensus"
+        ? "Scored by Top 20 Frequency"
+        : "Scored by #1 Competitive Edge";
+  }
+  if (badgeEl) {
+    badgeEl.textContent =
+      activeMode === "consensus" ? "Consensus (Top 20)" : "Edge (Compare #1)";
+  }
+
+  if (!container) return;
+
+  const keywords = (data && Array.isArray(data.keywords) ? data.keywords : []);
+  if (!keywords.length) {
+    if (section) section.classList.add("hidden");
+    container.innerHTML = "";
+    return;
+  }
+
+  if (section) section.classList.remove("hidden");
+  if (keywords[0] && keywords[0].error) {
+    container.innerHTML = `<div class="muted-note">TF-IDF unavailable: ${escapeHtml(keywords[0].error)}</div>`;
+    return;
+  }
+
+  container.innerHTML = keywords
+    .map(
+      (kw) =>
+        `<div class="kw-tag">${escapeHtml(kw.keyword)} <span class="score">${Number(kw.score || 0).toFixed(3)}</span></div>`
+    )
+    .join("");
+}
+
 export function renderClustersTable() {
   const tbody = document.getElementById("clustersTableBody");
   const hideCovered = document.getElementById("toggleHideCovered").checked;
@@ -173,6 +218,7 @@ export function renderClustersTable() {
   document.getElementById("telemetryStats").innerHTML = `
     <span class="badge badge-cyan">Showing ${filtered.length} / ${state.clusters.length} Clusters</span>
     ${hiddenDuplicates > 0 ? `<span class="badge badge-green">🛡️ ${hiddenDuplicates} Covered/Planned Shielded</span>` : ""}
+    ${tel.mode_used ? `<span class="badge badge-purple">Mode: ${escapeHtml(tel.mode_used === "edge" ? "Edge (#1)" : "Consensus (Top 20)")}</span>` : ""}
     <span class="badge badge-muted">Autocomplete: ${escapeHtml(tel.autocomplete_status || "n/a")}</span>
     <span class="badge badge-muted">Trends (${escapeHtml(tel.anchor_keyword || "anchor")}): ${escapeHtml(tel.trends_status || "off")}</span>
   `;
@@ -267,7 +313,7 @@ export function renderClustersTable() {
           <div class="action-stack">
             <button class="btn btn-primary btn-xs act-brief" data-kw="${escapeHtml(c.primary_keyword)}">📝 Brief</button>
             <button class="btn btn-ghost btn-xs act-kws" data-kw="${escapeHtml(c.primary_keyword)}" title="Cluster phrasing variants">📊 Variants (${recCount})</button>
-            ${serpEnabled ? `<button class="btn btn-secondary btn-xs act-serp" data-kw="${escapeHtml(c.primary_keyword)}">🔍 Top 10</button>` : ""}
+            ${serpEnabled ? `<button class="btn btn-secondary btn-xs act-serp" data-kw="${escapeHtml(c.primary_keyword)}">🔍 Top 20</button>` : ""}
             <button class="btn btn-ghost btn-xs act-kanban" data-kw="${escapeHtml(c.primary_keyword)}" title="Add to Kanban">📌 + Kanban</button>
           </div>
         </td>
