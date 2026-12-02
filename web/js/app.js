@@ -293,6 +293,21 @@ function bindEvents() {
 
   document.getElementById("repoInspectBtn").addEventListener("click", openRepoAndSocialAuditModal);
 
+  // Manual Repo Refresh
+  document.getElementById("repoRefreshBtn").addEventListener("click", async () => {
+    const btn = document.getElementById("repoRefreshBtn");
+    const txt = document.getElementById("repoSummaryText");
+    btn.disabled = true;
+    txt.textContent = "Scanning...";
+
+    try {
+      await refreshRepoScan();
+      showToast("Local repository scan updated!");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
   // Oracle Miner Modal
   document.getElementById("oracleMinerBtn").addEventListener("click", () => {
     document.getElementById("oracleModal").classList.remove("hidden");

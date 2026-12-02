@@ -26,10 +26,15 @@
     </div>
 
     <div class="topbar-right">
-      <button id="repoInspectBtn" class="pill-stat" title="Inspect Pillar Pages, JSON-LD &amp; Visual Social Audit">
-        <span class="dot dot-green" id="repoStatusDot"></span>
-        <span id="repoSummaryText">Scanning repo...</span>
-      </button>
+      <div class="pill-stat-group" style="display: inline-flex; align-items: center; background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-pill); overflow: hidden;">
+        <button id="repoInspectBtn" style="background: none; border: none; padding: 6px 12px; color: var(--text-main); font-size: 12.5px; cursor: pointer; display: inline-flex; align-items: center; gap: 8px;" title="Inspect Pillar Pages, JSON-LD &amp; Visual Social Audit">
+          <span class="dot dot-green" id="repoStatusDot"></span>
+          <span id="repoSummaryText">Scanning repo...</span>
+        </button>
+        <button id="repoRefreshBtn" style="background: var(--bg-hover); border: none; border-left: 1px solid var(--border); padding: 6px 10px; color: var(--text-muted); cursor: pointer;" title="Refresh local repo scan">
+          ↻
+        </button>
+      </div>
       <button id="oracleMinerBtn" class="btn btn-ghost btn-sm" title="Mine conversational mystical Q&amp;A queries for AI Oracle prompts">🔮 Oracle Miner</button>
       <button id="csvImportBtn" class="btn btn-ghost btn-sm" title="Import CSV exports from Google Keyword Planner, Ahrefs, or Semrush">📥 CSV</button>
       <button id="exportD1Btn" class="btn btn-ghost btn-sm" title="Export local database as Cloudflare D1 SQL migration &amp; data dump">☁️ D1 Export</button>
