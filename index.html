@@ -1699,6 +1699,105 @@
       }
     }
 
+    function parseHtmlAuditFromText(rel, htmlText) {
+      const domParser = new DOMParser();
+      const doc = domParser.parseFromString(htmlText, "text/html");
+      const title = (doc.querySelector("title")?.textContent || rel).trim();
+      const cleanTitle = title.split(/[|–—-]\s*Astro Insight/i)[0].trim();
+      const h2s = Array.from(doc.querySelectorAll("h2")).map((el) => el.textContent.trim()).filter(Boolean).slice(0, 10);
+      const jsonLdCount = doc.querySelectorAll('script[type="application/ld+json"]').length;
+
+      const ogTitle = doc.querySelector('meta[property="og:title"]')?.getAttribute("content") || "";
+      const ogDesc = doc.querySelector('meta[property="og:description"]')?.getAttribute("content") || "";
+      const ogImg = doc.querySelector('meta[property="og:image"]')?.getAttribute("content") || "";
+      const twCard = doc.querySelector('meta[name="twitter:card"]')?.getAttribute("content") || "";
+
+      let socialScore = 100;
+      if (!ogTitle) socialScore -= 20;
+      if (!ogDesc) socialScore -= 15;
+      if (!ogImg) socialScore -= 25;
+      if (twCard !== "summary_large_image") socialScore -= 15;
+
+      const stemTxt = rel.split("/").pop().replace(/\.html$/i, "").replace(/-/g, " ");
+      const fp = computeAngleFingerprint(`${stemTxt} ${cleanTitle}`);
+      return {
+        rel_path: rel,
+        title,
+        h2s,
+        json_ld_count: jsonLdCount,
+        social_score: Math.max(0, socialScore),
+        aspect_label: ogImg ? "Remote OG Image" : "Missing og:image",
+        ...fp
+      };
+    }
+
+    async function scanLiveDomainSitemap(prof, notify = false) {
+      const domain = String(prof?.domain || "").trim().replace(/\/+$/, "");
+      if (!/^https?:\/\//i.test(domain)) return false;
+
+      const sitemapUrl = `${domain}/sitemap.xml?t=${Date.now()}`;
+      try {
+        const resp = await fetch(sitemapUrl);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const xmlText = await resp.text();
+        const xmlDoc = new DOMParser().parseFromString(xmlText, "application/xml");
+        const locs = Array.from(xmlDoc.querySelectorAll("loc"))
+          .map((el) => el.textContent.trim())
+          .filter(Boolean);
+
+        const filteredUrls = locs.filter((u) => {
+          try {
+            const p = new URL(u).pathname;
+            return !/(privacy|terms|support|helpcenter|404)\.html$/i.test(p);
+          } catch (_) {
+            return false;
+          }
+        });
+
+        if (!filteredUrls.length) return false;
+
+        const scanned = [];
+        const batchSize = 8;
+        for (let i = 0; i < filteredUrls.length; i += batchSize) {
+          const chunk = filteredUrls.slice(i, i + batchSize);
+          const items = await Promise.all(chunk.map(async (pageUrl) => {
+            const pathname = new URL(pageUrl).pathname.replace(/^\//, "");
+            const rel = pathname || "index.html";
+            try {
+              const pageResp = await fetch(`${pageUrl}?t=${Date.now()}`);
+              if (pageResp.ok) {
+                const html = await pageResp.text();
+                return parseHtmlAuditFromText(rel, html);
+              }
+            } catch (_) {}
+            const stemTxt = rel.split("/").pop().replace(/\.html$/i, "").replace(/-/g, " ");
+            const title = stemTxt.replace(/\b\w/g, (c) => c.toUpperCase()) || domain;
+            const fp = computeAngleFingerprint(`${stemTxt} ${title}`);
+            return {
+              rel_path: rel,
+              title,
+              h2s: [],
+              json_ld_count: 0,
+              social_score: 85,
+              aspect_label: "Sitemap URL",
+              ...fp
+            };
+          }));
+          scanned.push(...items);
+        }
+
+        if (scanned.length) {
+          state.repoPages = scanned;
+          state.repoSourceLabel = `Live Sitemap: ${domain}/sitemap.xml`;
+          document.getElementById("repoSummaryText").textContent = `${scanned.length} Pillar Pages Protected`;
+          if (state.clusters.length) renderClustersTable();
+          if (notify) showToast(`Synced ${scanned.length} live pages from ${domain}/sitemap.xml!`);
+          return true;
+        }
+      } catch (_) {}
+      return false;
+    }
+
     // =========================================================================
     // 10. UI RENDERING & CONTROLLERS
     // =========================================================================
@@ -2157,12 +2256,20 @@
 
     function activateProfile(prof) {
       state.activeProfile = prof;
-      if (prof.id === "astro-insight" && state.repoSourceLabel.startsWith("Built-in")) {
+      if (prof.id === "astro-insight" && !state.repoSourceLabel.startsWith("Scanned Folder")) {
         state.repoPages = buildDefaultAstroPages();
+        state.repoSourceLabel = "Built-in Astro-Insight Manifest";
         document.getElementById("repoSummaryText").textContent = `${state.repoPages.length} Pillar Pages Protected`;
-      } else if (prof.id !== "astro-insight" && state.repoSourceLabel.startsWith("Built-in")) {
+        scanLiveDomainSitemap(prof, false);
+      } else if (prof.id !== "astro-insight" && !state.repoSourceLabel.startsWith("Scanned Folder")) {
         state.repoPages = [];
-        document.getElementById("repoSummaryText").textContent = "Click 📂 Scan Local Folder";
+        state.repoSourceLabel = "Remote / Local Repo";
+        document.getElementById("repoSummaryText").textContent = "Scanning sitemap...";
+        scanLiveDomainSitemap(prof, false).then((ok) => {
+          if (!ok && !state.repoPages.length) {
+            document.getElementById("repoSummaryText").textContent = "Click 📂 Scan Local Folder";
+          }
+        });
       }
       applyTheme();
       document.getElementById("toggleTrends").checked = !!prof.toggles.trends_enabled;
@@ -2289,16 +2396,21 @@
           if (state.repoDirHandle) {
             const files = await collectFilesFromDirHandle(state.repoDirHandle);
             await handleLocalFolderSelection(files, state.repoDirHandle.name);
-          } else if (state.repoSourceLabel.startsWith("Scanned Folder")) {
-            txt.textContent = `${state.repoPages.length} Pillar Pages Protected`;
-            document.getElementById("folderPickerInput").click();
           } else {
-            activateProfile(state.activeProfile);
-            showToast("Local repository scan updated!");
+            const ok = await scanLiveDomainSitemap(state.activeProfile, true);
+            if (!ok) {
+              if (state.repoSourceLabel.startsWith("Scanned Folder")) {
+                txt.textContent = `${state.repoPages.length} Pillar Pages Protected`;
+                document.getElementById("folderPickerInput").click();
+              } else {
+                activateProfile(state.activeProfile);
+                showToast("Repository scan refreshed!");
+              }
+            }
           }
         } catch (err) {
           txt.textContent = `${state.repoPages.length} Pillar Pages Protected`;
-          showToast("Click 📂 Scan Local Folder to grant folder read access.");
+          showToast("Click 📂 Scan Local Folder to select your local folder.");
         } finally {
           btn.disabled = false;
         }
