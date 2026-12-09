@@ -6,8 +6,10 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from .astro_radar import evaluate_seasonality
 from .db import CompassDB
 from .repo_scanner import STOPWORDS, compute_angle_fingerprint, evaluate_repo_fit
+from .site_monitor import check_topic_similarity
 from .trends import AnchorTrendsEngine
 
 QUESTION_STARTERS = (
@@ -202,6 +204,9 @@ def cluster_and_score_keywords(
     trends_engine: AnchorTrendsEngine | None = None,
     run_trends: bool = True,
     seeds: list[str] | None = None,
+    site_articles: list[dict[str, Any]] | None = None,
+    upcoming_events: list[dict[str, Any]] | None = None,
+    lang: str = "en",
 ) -> dict[str, Any]:
     """Group raw suggestions into 1-Article-per-Cluster units, enrich with Trends,
     compute Opportunity Score, and generate Data-Backed In-Search Keyword Recommendations."""
@@ -280,6 +285,8 @@ def cluster_and_score_keywords(
                 "attainability_score": attain_score,
                 "attainability_reasons": attain_reasons,
                 "repo_fit": repo_fit,
+                "source_label": str(primary.get("source") or "Google US"),
+                "channels": list(primary.get("channels") or ["google"]),
             }
         )
 
@@ -335,9 +342,20 @@ def cluster_and_score_keywords(
             trend_direction = "neutral"
             sparkline = []
 
-        demand_score = round(min(100.0, demand_score), 1)
+        season_bonus, trend_tag = (
+            evaluate_seasonality(pk, upcoming_events, lang=lang)
+            if upcoming_events
+            else (0, "🌲 Evergreen")
+        )
+        demand_score = round(min(100.0, demand_score + season_bonus * 0.65), 1)
         fit_score = c["repo_fit"]["fit_score"]
         attain_score = c["attainability_score"]
+
+        live_check = (
+            check_topic_similarity(pk, site_articles, kanban_items=kanban_items, lang=lang)
+            if site_articles
+            else None
+        )
 
         weights = profile.get("scoring_weights") or {}
         w_demand = float(weights.get("demand", 0.40))
@@ -347,9 +365,17 @@ def cluster_and_score_keywords(
         opp_score = round(
             demand_score * w_demand + attain_score * w_attain + fit_score * w_repo, 1
         )
-        if c["repo_fit"]["status"] == "already_covered":
+        repo_status = c["repo_fit"]["status"]
+        repo_badge = c["repo_fit"]["badge"]
+        dup_source = c["repo_fit"]["duplicate_source"]
+        if live_check and live_check["status_code"] == "duplicate" and repo_status not in {"already_covered", "in_kanban"}:
+            repo_status = "already_covered"
+            repo_badge = live_check["status_label"]
+            dup_source = live_check["matched_url"] or live_check["matched_title"]
+
+        if repo_status == "already_covered":
             opp_score = min(opp_score, 28.0)
-        elif c["repo_fit"]["status"] == "in_kanban":
+        elif repo_status == "in_kanban":
             opp_score = min(opp_score, 35.0)
 
         suggested_slug = build_suggested_slug(pk, c["repo_fit"]["angle"], profile)
@@ -375,6 +401,8 @@ def cluster_and_score_keywords(
                 "anchor_ratio": anchor_ratio,
                 "momentum_ratio": momentum_ratio,
                 "trend_badge": trend_badge,
+                "trend_tag": trend_tag,
+                "seasonality_bonus": season_bonus,
                 "trend_direction": trend_direction,
                 "sparkline": sparkline,
                 "attainability_score": attain_score,
@@ -384,9 +412,16 @@ def cluster_and_score_keywords(
                 "angle": c["repo_fit"]["angle"],
                 "timeframe": c["repo_fit"]["timeframe"],
                 "fingerprint": c["repo_fit"]["fingerprint"],
-                "repo_status": c["repo_fit"]["status"],
-                "repo_badge": c["repo_fit"]["badge"],
-                "duplicate_source": c["repo_fit"]["duplicate_source"],
+                "repo_status": repo_status,
+                "repo_badge": repo_badge,
+                "duplicate_source": dup_source,
+                "live_status_code": live_check["status_code"] if live_check else ("duplicate" if repo_status == "already_covered" else ("queued" if repo_status == "in_kanban" else "unique")),
+                "live_site_status": live_check["status_label"] if live_check else repo_badge,
+                "live_similarity": live_check["similarity"] if live_check else 0,
+                "live_matched_title": live_check["matched_title"] if live_check else (dup_source or "—"),
+                "live_matched_url": live_check["matched_url"] if live_check else "",
+                "source_label": c.get("source_label", "Google US"),
+                "channels": c.get("channels", ["google"]),
                 "pillar_links": c["repo_fit"]["pillar_links"],
                 "matched_widgets": c["repo_fit"]["matched_widgets"],
                 "suggested_slug": suggested_slug,

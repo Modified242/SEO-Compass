@@ -116,12 +116,21 @@ export function renderKanban() {
         const noteHtml = item.notes
           ? `<div class="kanban-card-note">${escapeHtml(item.notes)}</div>`
           : "";
+        const liveHtml = item.live_url
+          ? `<div class="mt-xs"><a href="${escapeHtml(item.live_url)}" target="_blank" rel="noopener" class="badge badge-green">✅ Live URL ↗</a></div>`
+          : "";
+        const srcHtml =
+          item.source && item.source !== "Manual"
+            ? `<span class="badge badge-purple">${escapeHtml(item.source)}</span>`
+            : "";
         return `<div class="kanban-card">
           <div class="flex-between">
             <div class="kanban-card-title">${escapeHtml(item.primary_keyword)}</div>
             <span class="badge badge-green">${Math.round(item.opportunity_score || 0)}</span>
           </div>
           <div class="kanban-card-slug">${escapeHtml(item.suggested_slug || item.angle_key)}</div>
+          ${srcHtml ? `<div class="mt-xs">${srcHtml}</div>` : ""}
+          ${liveHtml}
           ${noteHtml}
           <div class="kanban-card-actions">
             <div class="flex-gap-xs">

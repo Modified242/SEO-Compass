@@ -36,3 +36,24 @@ export async function generateBrief(keyword, extraPayload = {}) {
     }),
   });
 }
+
+export async function exportRowsToCsv(kind, rows, filename) {
+  const resp = await fetch("/api/export/csv", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ kind, rows, delimiter: ";" }),
+  });
+  if (!resp.ok) {
+    throw new Error(`CSV export failed (${resp.status})`);
+  }
+  const csvText = await resp.text();
+  const blob = new Blob([csvText], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename || `seo_compass_${kind}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}

@@ -28,8 +28,22 @@
     "serp_peek_enabled": true,
     "kanban_enabled": true,
     "astro_radar_enabled": true,
-    "hide_covered_duplicates": true
+    "hide_covered_duplicates": true,
+    "pinterest_enabled": true,
+    "reddit_enabled": true
   },
+  "competitor_sitemaps": [
+    "https://labyrinthos.co/sitemap.xml",
+    "https://foreverconscious.com/sitemap.xml",
+    "https://astrostyle.com/sitemap_index.xml"
+  ],
+  "subreddits": [
+    "astrology",
+    "AskAstrologers",
+    "tarot",
+    "Advancedastrology",
+    "Zodiac"
+  ],
   "interactive_widgets": [
     {
       "id": "sync",

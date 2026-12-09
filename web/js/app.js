@@ -1,7 +1,7 @@
-/* SEO Compass — Main ES6 Entrypoint Module */
+/* SEO Compass 3.0 — Unified ES6 Entrypoint Module */
 
 import { apiFetch, generateBrief } from "./api.js";
-import { applyThemeAttributes, state, toggleColorMode } from "./state.js";
+import { applyThemeAttributes, state, toggleColorMode, tr } from "./state.js";
 import {
   buildFallbackRecommendationsFromClusters,
   populateAngleFilterOptions,
@@ -20,13 +20,86 @@ import {
   openRepoAndSocialAuditModal,
   runOracleMiningModal,
 } from "./ui_modals.js";
+import {
+  addCompetitorFromInput,
+  exportCurrentTabCsv,
+  loadCachedSiteAudit,
+  loadCompetitors,
+  populateTrendsPresetFilter,
+  rebuildHubClustersFromCombined,
+  renderAuditTab,
+  renderCompetitorsTab,
+  renderHubClustersTab,
+  renderTrendsTab,
+  runCompetitorScan,
+  runKanbanReleaseSync,
+  runLiveSiteSync,
+  runSiteAudit,
+  switchWorkspaceTab,
+  updateKpiBar,
+  updateTabCounters,
+} from "./ui_radar_tabs.js";
 import { downloadTextFile, escapeHtml, showToast } from "./utils.js";
 
 document.addEventListener("DOMContentLoaded", async () => {
   applyThemeAttributes();
   bindEvents();
+  await initLanguageFromBackend();
   await loadProfiles();
 });
+
+async function initLanguageFromBackend() {
+  try {
+    const pref = await apiFetch("/api/prefs");
+    const lang = pref.ui_lang || state.uiLang || "en";
+    await applyUiLanguage(lang, false);
+  } catch (_) {
+    await applyUiLanguage(state.uiLang || "en", false);
+  }
+}
+
+async function applyUiLanguage(lang, persist = true) {
+  try {
+    const res = persist
+      ? await apiFetch("/api/prefs", {
+          method: "POST",
+          body: JSON.stringify({ ui_lang: lang }),
+        })
+      : await apiFetch(`/api/i18n?lang=${encodeURIComponent(lang)}`);
+    state.uiLang = res.ui_lang || res.lang || lang;
+    state.translations = res.translations || {};
+    try {
+      localStorage.setItem("seo_compass_lang", state.uiLang);
+    } catch (_) {}
+  } catch (_) {
+    state.uiLang = lang;
+  }
+
+  document.querySelectorAll(".lang-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.getAttribute("data-lang") === state.uiLang);
+  });
+
+  const setText = (id, key, fallback) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = tr(key, fallback);
+  };
+
+  setText("brandSubtitle", "subtitle", "Multi-Channel Trends • Competitor Gap • LLM Briefs • Site Health Audit");
+  setText("kpiTotalLabel", "kpi_total", "TOTAL ITEMS");
+  setText("kpiUniqueLabel", "kpi_unique", "UNIQUE GAPS");
+  setText("kpiKanbanLabel", "kpi_queued", "IN KANBAN");
+  setText("kpiDupsLabel", "kpi_dups", "DUPLICATES / ISSUES");
+  setText("kpiClustersLabel", "kpi_clusters", "HUB CLUSTERS");
+  setText("runSearchBtn", "web_discover_btn", "🧭 Discover & Scan");
+  setText("smartDiscoverBtn", "web_auto_gaps_btn", "✨ Auto-Find Repo Gaps");
+  setText("quickCompScanBtn", "web_scan_comp_btn", "🕵️ Competitor Spy");
+  setText("quickSiteAuditBtn", "web_audit_btn", "🩺 Site Audit");
+  setText("syncKanbanReleasesBtn", "web_sync_releases_btn", "🔄 Sync Live Releases");
+  setText("exportCurrentCsvBtn", "web_export_csv_btn", "💾 Export CSV");
+
+  populateTrendsPresetFilter();
+  updateTabCounters();
+}
 
 async function loadProfiles(selectId = null) {
   const data = await apiFetch("/api/profiles");
@@ -55,9 +128,11 @@ async function activateProfile(profile) {
   applyThemeAttributes();
 
   const t = profile.toggles || {};
+  document.getElementById("toggleGoogle").checked = true;
+  document.getElementById("togglePinterest").checked = !!t.pinterest_enabled;
+  document.getElementById("toggleReddit").checked = !!t.reddit_enabled;
   document.getElementById("toggleTrends").checked = !!t.trends_enabled;
   document.getElementById("toggleSerp").checked = !!t.serp_peek_enabled;
-  document.getElementById("toggleKanban").checked = !!t.kanban_enabled;
   document.getElementById("toggleAstro").checked = !!t.astro_radar_enabled;
   document.getElementById("toggleHideCovered").checked = t.hide_covered_duplicates !== false;
 
@@ -72,6 +147,8 @@ async function activateProfile(profile) {
     refreshRepoScan(),
     refreshKanban(),
     refreshHistory(),
+    loadCompetitors(),
+    loadCachedSiteAudit(),
     t.astro_radar_enabled ? refreshAstroRadar(runSeedFromChip) : Promise.resolve(),
   ]);
 
@@ -79,12 +156,14 @@ async function activateProfile(profile) {
     renderRecommendationsPanel(runSeedFromChip);
     renderClustersTable();
   }
+  renderTrendsTab();
+  renderHubClustersTab();
+  updateKpiBar();
 }
 
 function applyVisibilityFromToggles() {
   const t = (state.activeProfile && state.activeProfile.toggles) || {};
   document.getElementById("astroRadarSection").classList.toggle("hidden", !t.astro_radar_enabled);
-  document.getElementById("kanbanSection").classList.toggle("hidden", !t.kanban_enabled);
 }
 
 function runSeedFromChip(seed) {
@@ -101,19 +180,23 @@ async function refreshRepoScan() {
       `/api/repo-scan?profile_id=${encodeURIComponent(state.activeProfile.id)}`
     );
     state.repoScan = scan;
+    const liveCnt = scan.live_indexed_count || 0;
     if (scan.accessible) {
       dot.className = "dot dot-green";
-      txt.textContent = `${scan.page_count} Pages · Social ${scan.avg_social_score ?? 0}%`;
+      txt.textContent = `${scan.page_count} Repo · ${liveCnt} Live · Social ${scan.avg_social_score ?? 0}%`;
+    } else if (liveCnt > 0) {
+      dot.className = "dot dot-green";
+      txt.textContent = `${liveCnt} Live Indexed`;
     } else if (!scan.repo_path) {
       dot.className = "dot dot-amber";
-      txt.textContent = "No Local Repo Configured";
+      txt.textContent = "Click 🌐 Sync for Live Site";
     } else {
       dot.className = "dot dot-amber";
       txt.textContent = `Repo Unavailable (${scan.mode})`;
     }
   } catch (_) {
     dot.className = "dot dot-amber";
-    txt.textContent = "Repo Scan Error";
+    txt.textContent = "Site / Repo Scan Error";
   }
 }
 
@@ -151,8 +234,8 @@ async function refreshHistory() {
       };
       populateAngleFilterOptions();
       renderRecommendationsPanel(runSeedFromChip);
-      document.getElementById("resultsSection").classList.remove("hidden");
       renderClustersTable();
+      switchWorkspaceTab("clusters");
       showToast(`Loaded saved run: ${rec.seed_query}`);
     });
   });
@@ -162,14 +245,22 @@ async function runKeywordResearch() {
   if (!state.activeProfile) return;
   const seedRaw = document.getElementById("seedInput").value.trim();
   if (!seedRaw) {
-    showToast("Enter at least one seed keyword (or click ✨ Auto-Find Repo Gaps).");
+    showToast(tr("msg_enter_seed", "Enter at least one seed keyword (or click ✨ Auto-Find Repo Gaps)."));
+    return;
+  }
+
+  const useGoogle = document.getElementById("toggleGoogle").checked;
+  const usePinterest = document.getElementById("togglePinterest").checked;
+  const useReddit = document.getElementById("toggleReddit").checked;
+  if (!useGoogle && !usePinterest && !useReddit) {
+    showToast(tr("msg_select_src", "Enable at least one discovery channel (Google, Pinterest, or Reddit)."));
     return;
   }
 
   const btn = document.getElementById("runSearchBtn");
   const origLabel = btn.textContent;
   btn.disabled = true;
-  btn.textContent = "⏳ Harvesting & Scoring...";
+  btn.textContent = "⏳ Harvesting Multi-Channel...";
 
   try {
     const res = await generateBrief(seedRaw, {
@@ -178,19 +269,31 @@ async function runKeywordResearch() {
       deep_mode: document.getElementById("deepModeCheck").checked,
       trends_enabled: document.getElementById("toggleTrends").checked,
       serp_enabled: document.getElementById("toggleSerp").checked,
+      use_google: useGoogle,
+      use_pinterest: usePinterest,
+      use_reddit: useReddit,
+      lang: state.uiLang,
     });
 
     state.clusters = res.clusters || [];
+    state.trendTopics = res.trend_topics || [];
+    state.hubClusters = res.hub_clusters || [];
     state.recommendations =
       res.recommendations || buildFallbackRecommendationsFromClusters(state.clusters);
     state.lastTelemetry = res;
+
     populateAngleFilterOptions();
     renderRecommendationsPanel(runSeedFromChip);
     renderKeywords(res);
-    document.getElementById("resultsSection").classList.remove("hidden");
     renderClustersTable();
+    renderTrendsTab();
+    renderHubClustersTab();
+    updateKpiBar();
     await refreshHistory();
-    showToast(`Evaluated ${res.raw_keyword_count} queries into ${res.cluster_count} article angles!`);
+
+    showToast(
+      `Evaluated ${res.raw_keyword_count} multi-channel topics → ${res.cluster_count} clusters & ${state.hubClusters.length} hubs!`
+    );
   } catch (err) {
     showToast(`Error: ${err.message}`);
   } finally {
@@ -233,33 +336,67 @@ async function runSmartAutoDiscovery() {
 }
 
 function bindEvents() {
+  // Theme toggle
   document.getElementById("themeToggleBtn").addEventListener("click", () => {
     const mode = toggleColorMode();
+    apiFetch("/api/prefs", {
+      method: "POST",
+      body: JSON.stringify({ theme: mode }),
+    }).catch(() => {});
     showToast(`Switched to ${mode} theme`);
   });
 
+  // Language switcher (EN / UA / HU)
+  document.querySelectorAll(".lang-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const lang = btn.getAttribute("data-lang");
+      if (lang && lang !== state.uiLang) {
+        await applyUiLanguage(lang, true);
+        renderTrendsTab();
+        renderCompetitorsTab();
+        renderHubClustersTab();
+        showToast(`Language: ${lang.toUpperCase()}`);
+      }
+    });
+  });
+
+  // 6 Workspace Tabs
+  document.querySelectorAll(".workspace-tabs .tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      switchWorkspaceTab(btn.getAttribute("data-tab"));
+    });
+  });
+
+  // Profile Switcher
   document.getElementById("profileSelect").addEventListener("change", async (e) => {
     const chosen = state.profiles.find((p) => p.id === e.target.value);
     if (chosen) {
       state.clusters = [];
+      state.trendTopics = [];
+      state.hubClusters = [];
+      state.competitorItems = [];
+      state.auditReport = null;
       state.recommendations = null;
       document.getElementById("recommendationsSection").classList.add("hidden");
       document.getElementById("extractedKeywordsSection").classList.add("hidden");
-      document.getElementById("resultsSection").classList.add("hidden");
       await activateProfile(chosen);
     }
   });
 
+  // Module & Channel Toggles persisted per profile
   const toggleMap = [
+    ["togglePinterest", "pinterest_enabled"],
+    ["toggleReddit", "reddit_enabled"],
     ["toggleTrends", "trends_enabled"],
     ["toggleSerp", "serp_peek_enabled"],
-    ["toggleKanban", "kanban_enabled"],
     ["toggleAstro", "astro_radar_enabled"],
     ["toggleHideCovered", "hide_covered_duplicates"],
   ];
 
   toggleMap.forEach(([domId, key]) => {
-    document.getElementById(domId).addEventListener("change", async (e) => {
+    const el = document.getElementById(domId);
+    if (!el) return;
+    el.addEventListener("change", async (e) => {
       if (!state.activeProfile) return;
       const checked = e.target.checked;
       state.activeProfile.toggles[key] = checked;
@@ -280,26 +417,66 @@ function bindEvents() {
     });
   });
 
+  // Primary Actions
   document.getElementById("runSearchBtn").addEventListener("click", runKeywordResearch);
   document.getElementById("seedInput").addEventListener("keydown", (e) => {
     if (e.key === "Enter") runKeywordResearch();
   });
   document.getElementById("smartDiscoverBtn").addEventListener("click", runSmartAutoDiscovery);
-  document.getElementById("autoTransitBriefsBtn").addEventListener("click", triggerTransitAutoBriefs);
+  document.getElementById("autoTransitBriefsBtn").addEventListener("click", async () => {
+    await triggerTransitAutoBriefs();
+    updateKpiBar();
+  });
 
+  // Quick Launchers for Competitor Spy, Site Audit & CSV Export
+  document.getElementById("quickCompScanBtn").addEventListener("click", runCompetitorScan);
+  document.getElementById("quickSiteAuditBtn").addEventListener("click", runSiteAudit);
+  document.getElementById("exportCurrentCsvBtn").addEventListener("click", exportCurrentTabCsv);
+
+  // Trends Tab filters
+  document.getElementById("trendsSearchInput").addEventListener("input", renderTrendsTab);
+  document.getElementById("trendsPresetFilter").addEventListener("change", renderTrendsTab);
+
+  // Competitor Tab actions
+  document.getElementById("addCompetitorBtn").addEventListener("click", addCompetitorFromInput);
+  document.getElementById("addCompetitorInput").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") addCompetitorFromInput();
+  });
+  document.getElementById("runCompetitorScanBtn").addEventListener("click", runCompetitorScan);
+  document.getElementById("compStatusFilter").addEventListener("change", renderCompetitorsTab);
+
+  // Kanban Release Sync
+  document.getElementById("syncKanbanReleasesBtn").addEventListener("click", runKanbanReleaseSync);
+
+  // Site Audit actions
+  document.getElementById("runSiteAuditBtn").addEventListener("click", runSiteAudit);
+  document.getElementById("auditSeverityFilter").addEventListener("change", renderAuditTab);
+
+  // Hub Brief Modal copy
+  document.getElementById("copyHubBriefBtn").addEventListener("click", () => {
+    navigator.clipboard.writeText(document.getElementById("hubBriefTextBox").value);
+    showToast(tr("copied_msg", "Copied Hub & Spokes plan to clipboard!"));
+  });
+
+  // Clusters table filters
   document.getElementById("tableFilterInput").addEventListener("input", renderClustersTable);
   document.getElementById("intentFilterSelect").addEventListener("change", renderClustersTable);
   document.getElementById("angleFilterSelect").addEventListener("change", renderClustersTable);
 
+  // Repo & Live Site Sync buttons
   document.getElementById("repoInspectBtn").addEventListener("click", openRepoAndSocialAuditModal);
-
-  // Manual Repo Refresh
+  document.getElementById("liveSiteSyncBtn").addEventListener("click", () =>
+    runLiveSiteSync(async () => {
+      await refreshRepoScan();
+      await rebuildHubClustersFromCombined();
+      updateKpiBar();
+    })
+  );
   document.getElementById("repoRefreshBtn").addEventListener("click", async () => {
     const btn = document.getElementById("repoRefreshBtn");
     const txt = document.getElementById("repoSummaryText");
     btn.disabled = true;
     txt.textContent = "Scanning...";
-
     try {
       await refreshRepoScan();
       showToast("Local repository scan updated!");
@@ -406,6 +583,7 @@ function bindEvents() {
       () => {
         renderRecommendationsPanel(runSeedFromChip);
         renderClustersTable();
+        updateKpiBar();
       }
     );
   });

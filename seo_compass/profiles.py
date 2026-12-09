@@ -172,7 +172,21 @@ DEFAULT_ASTRO_PROFILE: dict[str, Any] = {
         "kanban_enabled": True,
         "astro_radar_enabled": True,
         "hide_covered_duplicates": True,
+        "pinterest_enabled": True,
+        "reddit_enabled": True,
     },
+    "competitor_sitemaps": [
+        "https://labyrinthos.co/sitemap.xml",
+        "https://foreverconscious.com/sitemap.xml",
+        "https://astrostyle.com/sitemap_index.xml",
+    ],
+    "subreddits": [
+        "astrology",
+        "AskAstrologers",
+        "tarot",
+        "Advancedastrology",
+        "Zodiac",
+    ],
     "interactive_widgets": [
         {
             "id": "sync",
@@ -262,7 +276,11 @@ DEFAULT_GENERIC_PROFILE: dict[str, Any] = {
         "kanban_enabled": True,
         "astro_radar_enabled": False,
         "hide_covered_duplicates": True,
+        "pinterest_enabled": False,
+        "reddit_enabled": False,
     },
+    "competitor_sitemaps": [],
+    "subreddits": [],
     "interactive_widgets": [],
     "seed_suggestions": [
         "keyword research guide",
@@ -361,6 +379,8 @@ class ProfileManager:
             "kanban_enabled": True,
             "astro_radar_enabled": pid == "astro-insight",
             "hide_covered_duplicates": True,
+            "pinterest_enabled": pid == "astro-insight",
+            "reddit_enabled": pid == "astro-insight",
         }
         if isinstance(toggles_in, dict):
             for k in default_toggles:
@@ -406,6 +426,16 @@ class ProfileManager:
             "scoring_weights": weights,
             "thresholds": thresholds,
             "toggles": default_toggles,
+            "competitor_sitemaps": list(
+                raw.get("competitor_sitemaps")
+                if raw.get("competitor_sitemaps") is not None
+                else (DEFAULT_ASTRO_PROFILE["competitor_sitemaps"] if pid == "astro-insight" else [])
+            ),
+            "subreddits": list(
+                raw.get("subreddits")
+                if raw.get("subreddits") is not None
+                else (DEFAULT_ASTRO_PROFILE["subreddits"] if pid == "astro-insight" else [])
+            ),
             "interactive_widgets": list(raw.get("interactive_widgets") or []),
             "seed_suggestions": list(raw.get("seed_suggestions") or []),
         }

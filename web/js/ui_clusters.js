@@ -251,6 +251,14 @@ export function renderClustersTable() {
           : c.trend_direction === "declining"
           ? "badge-amber"
           : "badge-muted";
+      const seasonTagHtml =
+        c.trend_tag && !String(c.trend_tag).includes("Evergreen")
+          ? `<div class="mt-xs"><span class="badge badge-amber">${escapeHtml(c.trend_tag)}</span></div>`
+          : "";
+      const sourceTagHtml =
+        c.source_label && c.source_label !== "Google US"
+          ? `<div class="mt-xs"><span class="badge badge-purple">${escapeHtml(c.source_label)}</span></div>`
+          : "";
 
       const importedLine = c.imported_volume
         ? `<div class="imported-metric-line">CSV Vol: <strong>${escapeHtml(c.imported_volume)}</strong> ${c.imported_kd ? `· KD ${escapeHtml(c.imported_kd)}` : ""}</div>`
@@ -295,6 +303,8 @@ export function renderClustersTable() {
             ${c.trends_score !== null ? `<br>Trends: <strong>${c.trends_score}/100</strong>` : ""}
           </div>
           <div class="mt-xs"><span class="badge ${trendBadgeCls}">${escapeHtml(c.trend_badge)}</span></div>
+          ${seasonTagHtml}
+          ${sourceTagHtml}
           ${renderSparklineSvg(c.sparkline)}
           ${importedLine}
         </td>

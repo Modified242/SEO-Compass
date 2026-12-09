@@ -62,8 +62,15 @@ class StorageBackend(Protocol):
     def clear_cache(self, namespace: str | None = None) -> int: ...
     def list_kanban(self, profile_id: str) -> list[dict[str, Any]]: ...
     def upsert_kanban_item(self, profile_id: str, data: dict[str, Any]) -> dict[str, Any]: ...
-    def update_kanban_status(self, item_id: int, status: str, notes: str | None = None) -> dict[str, Any] | None: ...
+    def update_kanban_status(
+        self, item_id: int, status: str, notes: str | None = None, live_url: str | None = None
+    ) -> dict[str, Any] | None: ...
     def delete_kanban_item(self, item_id: int) -> bool: ...
+    def get_pref(self, key: str, default: str = "") -> str: ...
+    def set_pref(self, key: str, value: str) -> None: ...
+    def list_competitors(self, profile_id: str) -> list[str]: ...
+    def add_competitor(self, profile_id: str, sitemap_url: str) -> bool: ...
+    def remove_competitor(self, profile_id: str, sitemap_url: str) -> bool: ...
     def upsert_imported_metrics(self, rows: list[tuple[str, str, str, str, str, float]]) -> int: ...
     def get_imported_metrics_map(self, keywords: list[str]) -> dict[str, dict[str, str]]: ...
     def save_search_history(self, profile_id: str, seed_query: str, clusters: list[dict[str, Any]]) -> None: ...
@@ -98,12 +105,29 @@ CREATE TABLE IF NOT EXISTS kanban_items (
     opportunity_score REAL DEFAULT 0,
     notes TEXT DEFAULT '',
     brief_markdown TEXT DEFAULT '',
+    live_url TEXT DEFAULT '',
+    source TEXT DEFAULT 'Manual',
+    trend_tag TEXT DEFAULT '',
     created_at REAL NOT NULL,
     updated_at REAL NOT NULL,
     UNIQUE(profile_id, primary_keyword)
 );
 
 CREATE INDEX IF NOT EXISTS idx_kanban_profile ON kanban_items(profile_id);
+
+CREATE TABLE IF NOT EXISTS competitor_sitemaps (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    profile_id TEXT NOT NULL,
+    sitemap_url TEXT NOT NULL,
+    created_at REAL NOT NULL,
+    UNIQUE(profile_id, sitemap_url)
+);
+
+CREATE TABLE IF NOT EXISTS app_prefs (
+    pref_key TEXT PRIMARY KEY,
+    pref_value TEXT NOT NULL,
+    updated_at REAL NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS imported_metrics (
     keyword TEXT PRIMARY KEY,
@@ -146,6 +170,14 @@ class SQLiteStorageBackend:
             try:
                 conn.execute("PRAGMA journal_mode=WAL;")
                 conn.executescript(SCHEMA_DDL)
+                # Safe non-destructive migration for existing v2 SQLite databases
+                cols = {str(r["name"]) for r in conn.execute("PRAGMA table_info(kanban_items)").fetchall()}
+                if "live_url" not in cols:
+                    conn.execute("ALTER TABLE kanban_items ADD COLUMN live_url TEXT DEFAULT ''")
+                if "source" not in cols:
+                    conn.execute("ALTER TABLE kanban_items ADD COLUMN source TEXT DEFAULT 'Manual'")
+                if "trend_tag" not in cols:
+                    conn.execute("ALTER TABLE kanban_items ADD COLUMN trend_tag TEXT DEFAULT ''")
                 conn.commit()
             finally:
                 conn.close()
@@ -251,6 +283,9 @@ class SQLiteStorageBackend:
         opp_score = float(data.get("opportunity_score") or 0.0)
         notes = str(data.get("notes") or "")
         brief_md = str(data.get("brief_markdown") or "")
+        live_url = str(data.get("live_url") or "")
+        source = str(data.get("source") or "Manual")
+        trend_tag = str(data.get("trend_tag") or "")
 
         with self._lock:
             conn = self._connect()
@@ -260,9 +295,9 @@ class SQLiteStorageBackend:
                     INSERT INTO kanban_items (
                         profile_id, primary_keyword, cluster_title, angle_key, fingerprint,
                         status, suggested_slug, supporting_json, opportunity_score,
-                        notes, brief_markdown, created_at, updated_at
+                        notes, brief_markdown, live_url, source, trend_tag, created_at, updated_at
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT(profile_id, primary_keyword) DO UPDATE SET
                         cluster_title = excluded.cluster_title,
                         angle_key = excluded.angle_key,
@@ -273,6 +308,9 @@ class SQLiteStorageBackend:
                         opportunity_score = CASE WHEN excluded.opportunity_score > 0 THEN excluded.opportunity_score ELSE kanban_items.opportunity_score END,
                         notes = CASE WHEN excluded.notes != '' THEN excluded.notes ELSE kanban_items.notes END,
                         brief_markdown = CASE WHEN excluded.brief_markdown != '' THEN excluded.brief_markdown ELSE kanban_items.brief_markdown END,
+                        live_url = CASE WHEN excluded.live_url != '' THEN excluded.live_url ELSE kanban_items.live_url END,
+                        source = CASE WHEN excluded.source != '' AND excluded.source != 'Manual' THEN excluded.source ELSE kanban_items.source END,
+                        trend_tag = CASE WHEN excluded.trend_tag != '' THEN excluded.trend_tag ELSE kanban_items.trend_tag END,
                         updated_at = excluded.updated_at
                     """,
                     (
@@ -287,6 +325,9 @@ class SQLiteStorageBackend:
                         opp_score,
                         notes,
                         brief_md,
+                        live_url,
+                        source,
+                        trend_tag,
                         now,
                         now,
                     ),
@@ -303,24 +344,28 @@ class SQLiteStorageBackend:
         return res
 
     def update_kanban_status(
-        self, item_id: int, status: str, notes: str | None = None
+        self,
+        item_id: int,
+        status: str,
+        notes: str | None = None,
+        live_url: str | None = None,
     ) -> dict[str, Any] | None:
         if status not in {"idea", "planned", "drafting", "published"}:
             raise ValueError(f"Invalid status: {status}")
         now = time.time()
+        sets = ["status = ?", "updated_at = ?"]
+        params: list[Any] = [status, now]
+        if notes is not None:
+            sets.append("notes = ?")
+            params.append(notes)
+        if live_url is not None:
+            sets.append("live_url = ?")
+            params.append(live_url)
+        params.append(item_id)
         with self._lock:
             conn = self._connect()
             try:
-                if notes is not None:
-                    conn.execute(
-                        "UPDATE kanban_items SET status = ?, notes = ?, updated_at = ? WHERE id = ?",
-                        (status, notes, now, item_id),
-                    )
-                else:
-                    conn.execute(
-                        "UPDATE kanban_items SET status = ?, updated_at = ? WHERE id = ?",
-                        (status, now, item_id),
-                    )
+                conn.execute(f"UPDATE kanban_items SET {', '.join(sets)} WHERE id = ?", params)
                 conn.commit()
                 row = conn.execute("SELECT * FROM kanban_items WHERE id = ?", (item_id,)).fetchone()
             finally:
@@ -336,6 +381,76 @@ class SQLiteStorageBackend:
             conn = self._connect()
             try:
                 cur = conn.execute("DELETE FROM kanban_items WHERE id = ?", (item_id,))
+                conn.commit()
+                return cur.rowcount > 0
+            finally:
+                conn.close()
+
+    def get_pref(self, key: str, default: str = "") -> str:
+        with self._lock:
+            conn = self._connect()
+            try:
+                row = conn.execute("SELECT pref_value FROM app_prefs WHERE pref_key = ?", (key,)).fetchone()
+                return str(row["pref_value"]) if row else default
+            finally:
+                conn.close()
+
+    def set_pref(self, key: str, value: str) -> None:
+        now = time.time()
+        with self._lock:
+            conn = self._connect()
+            try:
+                conn.execute(
+                    """
+                    INSERT INTO app_prefs (pref_key, pref_value, updated_at)
+                    VALUES (?, ?, ?)
+                    ON CONFLICT(pref_key) DO UPDATE SET
+                        pref_value = excluded.pref_value,
+                        updated_at = excluded.updated_at
+                    """,
+                    (key, value, now),
+                )
+                conn.commit()
+            finally:
+                conn.close()
+
+    def list_competitors(self, profile_id: str) -> list[str]:
+        with self._lock:
+            conn = self._connect()
+            try:
+                rows = conn.execute(
+                    "SELECT sitemap_url FROM competitor_sitemaps WHERE profile_id = ? ORDER BY id ASC",
+                    (profile_id,),
+                ).fetchall()
+                return [str(r["sitemap_url"]) for r in rows]
+            finally:
+                conn.close()
+
+    def add_competitor(self, profile_id: str, sitemap_url: str) -> bool:
+        now = time.time()
+        with self._lock:
+            conn = self._connect()
+            try:
+                cur = conn.execute(
+                    """
+                    INSERT OR IGNORE INTO competitor_sitemaps (profile_id, sitemap_url, created_at)
+                    VALUES (?, ?, ?)
+                    """,
+                    (profile_id, sitemap_url, now),
+                )
+                conn.commit()
+                return cur.rowcount > 0
+            finally:
+                conn.close()
+
+    def remove_competitor(self, profile_id: str, sitemap_url: str) -> bool:
+        with self._lock:
+            conn = self._connect()
+            try:
+                cur = conn.execute(
+                    "DELETE FROM competitor_sitemaps WHERE profile_id = ? AND sitemap_url = ?",
+                    (profile_id, sitemap_url),
+                )
                 conn.commit()
                 return cur.rowcount > 0
             finally:
@@ -466,7 +581,7 @@ class SQLiteStorageBackend:
         with self._lock:
             conn = self._connect()
             try:
-                for table in ("kanban_items", "imported_metrics", "http_cache"):
+                for table in ("kanban_items", "imported_metrics", "http_cache", "competitor_sitemaps", "app_prefs"):
                     rows = conn.execute(f"SELECT * FROM {table}").fetchall()
                     for r in rows:
                         cols = list(r.keys())
@@ -567,12 +682,70 @@ class CompassDB:
         return self.backend.upsert_kanban_item(profile_id, data)
 
     def update_kanban_status(
-        self, item_id: int, status: str, notes: str | None = None
+        self,
+        item_id: int,
+        status: str,
+        notes: str | None = None,
+        live_url: str | None = None,
     ) -> dict[str, Any] | None:
-        return self.backend.update_kanban_status(item_id, status, notes=notes)
+        return self.backend.update_kanban_status(item_id, status, notes=notes, live_url=live_url)
 
     def delete_kanban_item(self, item_id: int) -> bool:
         return self.backend.delete_kanban_item(item_id)
+
+    def get_pref(self, key: str, default: str = "") -> str:
+        return self.backend.get_pref(key, default=default)
+
+    def set_pref(self, key: str, value: str) -> None:
+        self.backend.set_pref(key, value)
+
+    def list_competitors(self, profile_id: str) -> list[str]:
+        return self.backend.list_competitors(profile_id)
+
+    def add_competitor(self, profile_id: str, sitemap_url: str) -> bool:
+        return self.backend.add_competitor(profile_id, sitemap_url)
+
+    def remove_competitor(self, profile_id: str, sitemap_url: str) -> bool:
+        return self.backend.remove_competitor(profile_id, sitemap_url)
+
+    @staticmethod
+    def export_csv_rows(kind: str, rows: list[dict[str, Any]], delimiter: str = ";") -> str:
+        """Export rows for any SEO Compass 3.0 view into Excel-ready UTF-8-BOM CSV text."""
+        field_map: dict[str, list[str]] = {
+            "clusters": [
+                "opportunity_score", "primary_keyword", "suggested_slug", "demand_score",
+                "trends_score", "trend_tag", "intent", "angle", "repo_badge", "source_label",
+            ],
+            "hub_clusters": [
+                "cluster_name", "avg_score", "coverage_pct", "total_topics",
+                "unique_count", "queued_count", "existing_count", "pillar_topic",
+            ],
+            "kanban": [
+                "opportunity_score", "status", "primary_keyword", "suggested_slug",
+                "live_url", "source", "trend_tag", "notes",
+            ],
+            "audit": [
+                "severity", "issue_type", "inbound_links", "article_inbound_links",
+                "page_title", "url", "details", "fix_hint",
+            ],
+            "competitors": [
+                "score", "site_status", "similarity", "trend_tag", "topic",
+                "matched_article", "matched_url", "source", "intent", "lastmod", "competitor_url",
+            ],
+            "trends": [
+                "score", "site_status", "similarity", "trend_tag", "topic",
+                "matched_article", "matched_url", "source", "intent", "competition", "meta",
+            ],
+        }
+        fields = field_map.get(kind, field_map["trends"])
+        buf = io.StringIO()
+        buf.write("\ufeff")
+        writer = csv.DictWriter(buf, fieldnames=fields, delimiter=delimiter, extrasaction="ignore")
+        writer.writeheader()
+        for row in rows:
+            if isinstance(row, dict):
+                writer.writerow(row)
+        return buf.getvalue()
 
     def import_csv_text(self, csv_text: str, source_label: str = "csv") -> int:
         cleaned = csv_text.lstrip("\ufeff").strip()

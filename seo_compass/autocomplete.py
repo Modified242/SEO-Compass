@@ -16,8 +16,10 @@ from .env_loader import get_env_int
 DIRECT_SOURCE_KINDS = {"direct", "direct_space", "core_direct"}
 
 
-def build_expansion_queries(seed: str, deep_mode: bool = False) -> list[tuple[str, str]]:
-    """Generate smart question, intent, seasonal, and alphabet modifier prompts around a seed."""
+def build_expansion_queries(
+    seed: str, deep_mode: bool = False, astro_mode: bool = False
+) -> list[tuple[str, str]]:
+    """Generate smart question, intent, seasonal, astro, and alphabet modifier prompts around a seed."""
     clean = " ".join(seed.strip().lower().split())
     year = datetime.now().year
     next_year = year + 1
@@ -29,6 +31,8 @@ def build_expansion_queries(seed: str, deep_mode: bool = False) -> list[tuple[st
         (f"what is {clean}", "question"),
         (f"what does {clean}", "question"),
         (f"why is {clean}", "question"),
+        (f"why do {clean}", "question"),
+        (f"what happens when {clean}", "question"),
         (f"when is {clean}", "question"),
         (f"should i {clean}", "question"),
         (f"{clean} meaning", "intent"),
@@ -39,6 +43,17 @@ def build_expansion_queries(seed: str, deep_mode: bool = False) -> list[tuple[st
         (f"{clean} {year}", "seasonal"),
         (f"{clean} {next_year}", "seasonal"),
     ]
+
+    if astro_mode:
+        prompts += [
+            (f"{clean} compatibility", "astro_intent"),
+            (f"{clean} synastry", "astro_intent"),
+            (f"{clean} transit", "astro_intent"),
+            (f"{clean} in 8th house", "astro_intent"),
+            (f"{clean} in 12th house", "astro_intent"),
+            (f"{clean} red flags", "astro_intent"),
+            (f"{clean} tarot spread", "astro_intent"),
+        ]
 
     letters = "abcdefghijklmnopqrstuvwxyz" if deep_mode else "abcdefghilmprstw"
     for ch in letters:
@@ -182,19 +197,24 @@ async def harvest_autocomplete_async(
     lang: str = "en",
     country: str = "us",
     deep_mode: bool = False,
+    astro_mode: bool = False,
 ) -> dict[str, Any]:
     """Non-blocking async keyword harvester with Chrome relevance weights."""
     clean_seed = _clean_keyword(seed)
     if not clean_seed:
         return {"seed": seed, "source_status": "invalid_seed", "keywords": []}
 
-    cache_key = f"autocomplete:v2:{lang}:{country}:{int(deep_mode)}:{clean_seed}"
+    cache_key = (
+        f"autocomplete:v2:{lang}:{country}:{int(deep_mode)}:{clean_seed}"
+        if not astro_mode
+        else f"autocomplete:v3:{lang}:{country}:{int(deep_mode)}:astro:{clean_seed}"
+    )
     cached = db.get_cache(cache_key)
     if isinstance(cached, dict):
         cached["source_status"] = "cached"
         return cached
 
-    prompts = build_expansion_queries(clean_seed, deep_mode=deep_mode)
+    prompts = build_expansion_queries(clean_seed, deep_mode=deep_mode, astro_mode=astro_mode)
     aggregated, succeeded, errors = await _run_prompt_batch_async(prompts, lang, country)
 
     if succeeded == 0:

@@ -1,3 +1,3 @@
-"""SEO Compass 2.0 — Async SEO Keyword Research, LLM Cascade & Mystical Content Intelligence."""
+"""SEO Compass 3.0 — Unified Async SEO Intelligence, Multi-Channel Radar & Site Health Suite."""
 
-__version__ = "2.0.0"
+__version__ = "3.0.0"

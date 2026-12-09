@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "seo-compass"
-version = "2.0.0"
-description = "Async SEO Keyword Research, Multi-Provider LLM Brief Cascade & Mystical Content Intelligence Platform"
+version = "3.0.0"
+description = "Unified Async SEO Keyword Research, Multi-Channel Trend Radar (Google/Pinterest/Reddit), Competitor Sitemap Spy, LLM Brief Cascade & Live Site Health Suite"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
@@ -18,6 +18,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+desktop = [
+    "customtkinter>=5.2.0",
+]
 dev = [
     "mypy>=1.10.0",
     "ruff>=0.5.0",
@@ -26,6 +29,7 @@ dev = [
 
 [project.scripts]
 seo-compass = "run:main"
+seo-compass-desktop = "seo_compass.desktop_app:launch_desktop_app"
 
 [tool.setuptools.packages.find]
 include = ["seo_compass*"]

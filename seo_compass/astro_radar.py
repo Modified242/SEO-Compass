@@ -14,14 +14,13 @@ import urllib.parse
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from .article_keywords import get_domain_and_repo_concepts, build_in_article_recommendations
 from .async_http import AsyncHttpClient, run_async
 from .brief_generator import generate_content_brief
 from .db import CompassDB
 from .env_loader import get_env
+from .i18n import t
 from .llm_cascade import LLMCascadeClient
 from .repo_scanner import evaluate_repo_fit, scan_repository
-from .scorer import build_suggested_slug
 
 ZODIAC_WHEEL = [
     "Aries",
@@ -36,6 +35,24 @@ ZODIAC_WHEEL = [
     "Capricorn",
     "Aquarius",
     "Pisces",
+]
+
+# Major curated Eclipses & Retrograde windows (2026–2027) supplementing Meeus lunation/Mercury mechanics
+MAJOR_CELESTIAL_EVENTS: list[tuple[str, str, str, str]] = [
+    ("2026-02-17", "Solar Eclipse", "Solar Eclipse in Aquarius", "aquarius solar eclipse"),
+    ("2026-02-26", "Planetary Transit", "Mercury Retrograde in Pisces", "mercury retrograde in pisces"),
+    ("2026-03-03", "Lunar Eclipse", "Lunar Eclipse in Virgo", "virgo lunar eclipse"),
+    ("2026-06-29", "Planetary Transit", "Mercury Retrograde in Cancer", "mercury retrograde in cancer"),
+    ("2026-08-12", "Solar Eclipse", "Solar Eclipse in Leo", "leo solar eclipse"),
+    ("2026-08-28", "Lunar Eclipse", "Lunar Eclipse in Pisces", "pisces lunar eclipse"),
+    ("2026-10-03", "Planetary Transit", "Venus Retrograde in Scorpio", "venus retrograde in scorpio"),
+    ("2026-10-24", "Planetary Transit", "Mercury Retrograde in Scorpio", "mercury retrograde in scorpio"),
+    ("2027-02-06", "Solar Eclipse", "Solar Eclipse in Aquarius", "aquarius solar eclipse 2027"),
+    ("2027-02-09", "Planetary Transit", "Mercury Retrograde in Pisces", "mercury retrograde 2027"),
+    ("2027-02-20", "Lunar Eclipse", "Lunar Eclipse in Virgo", "lunar eclipse 2027"),
+    ("2027-06-10", "Planetary Transit", "Mercury Retrograde in Cancer", "mercury retrograde in cancer"),
+    ("2027-08-02", "Solar Eclipse", "Solar Eclipse in Leo", "solar eclipse 2027"),
+    ("2027-10-07", "Planetary Transit", "Mercury Retrograde in Scorpio", "mercury retrograde in scorpio"),
 ]
 
 
@@ -261,6 +278,42 @@ async def get_upcoming_celestial_events_async(
         prev_merc_lon = cur_merc_lon
         prev_merc_vel = merc_delta
 
+    # 5. Merge curated major eclipses & Venus/Mercury retrograde events inside window
+    today_date = base.date()
+    for date_iso, ev_type, title, seed in MAJOR_CELESTIAL_EVENTS:
+        ev_dt = datetime.strptime(date_iso, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+        delta = (ev_dt.date() - today_date).days
+        if -5 <= delta <= days_ahead:
+            # Skip duplicate Mercury Retrograde if Meeus already calculated a station within ±4 days
+            if "mercury retrograde" in title.lower():
+                if any(
+                    "mercury retrograde" in str(e.get("title", "")).lower()
+                    and abs(int(e.get("days_away", 999)) - max(0, delta)) <= 4
+                    for e in events
+                ):
+                    continue
+            sign_match = next((s for s in ZODIAC_WHEEL if s.lower() in title.lower()), "Zodiac")
+            window_badge, urgency = _urgency_from_days(max(0, delta))
+            events.append(
+                {
+                    "event_type": ev_type,
+                    "title": title,
+                    "sign": sign_match,
+                    "degree": 0,
+                    "date": date_iso,
+                    "utc_time": f"{date_iso} 00:00 UTC",
+                    "timestamp": ev_dt.timestamp(),
+                    "days_away": delta,
+                    "urgency": urgency if delta >= 0 else "high",
+                    "window_badge": window_badge if delta >= 0 else "Active Now",
+                    "recommended_seed": seed,
+                    "alt_seeds": [
+                        f"{seed} meaning",
+                        f"how {seed} affects each sign",
+                    ],
+                }
+            )
+
     events.sort(key=lambda e: float(e["timestamp"]))
     return events
 
@@ -369,6 +422,55 @@ def _format_planet_station(label: str, exact_utc: datetime, sign: str, deg: int,
     }
 
 
+def evaluate_seasonality(
+    topic: str,
+    upcoming_events: list[dict[str, Any]],
+    lang: str = "en",
+    now: datetime | None = None,
+) -> tuple[int, str]:
+    """Compute seasonality demand bonus (0–12 pts) and localized timing badge for any topic."""
+    t_low = topic.lower()
+    now_utc = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    cur_sign = longitude_to_zodiac(solar_longitude_deg(now_utc))[0].lower()
+
+    for ev in upcoming_events:
+        days = int(ev.get("days_away", 999))
+        seed = str(ev.get("recommended_seed") or "").lower()
+        sign = str(ev.get("sign") or "").lower()
+        ev_type = str(ev.get("event_type") or "").lower()
+        title = str(ev.get("title") or "").lower()
+
+        kws = {seed}
+        if sign and sign != "zodiac":
+            if "full moon" in ev_type or "full moon" in title:
+                kws.add(f"full moon in {sign}")
+                kws.add("full moon")
+            elif "new moon" in ev_type or "new moon" in title:
+                kws.add(f"new moon in {sign}")
+                kws.add("new moon")
+            elif "season" in ev_type or "season" in title:
+                kws.add(f"{sign} season")
+            elif "eclipse" in ev_type or "eclipse" in title:
+                kws.add(f"{sign} eclipse")
+                kws.add("solar eclipse" if "solar" in title else "lunar eclipse")
+            elif "retrograde" in title:
+                kws.add("venus retrograde" if "venus" in title else "mercury retrograde")
+
+        if (seed and seed in t_low) or any(k and len(k) >= 6 and k in t_low for k in kws):
+            if 3 <= days <= 24:
+                return 12, t(lang, "season_peak", d=days)
+            if -5 <= days < 3:
+                return 10, t(lang, "season_now")
+            if 24 < days <= 45:
+                return 7, t(lang, "season_early", d=days)
+
+    if cur_sign in t_low:
+        return 6, t(lang, "season_active", s=cur_sign.title())
+    if any(y in t_low for y in ("2026", "2027", "transit", "retrograde", "eclipse", "full moon", "new moon")):
+        return 4, t(lang, "season_transit")
+    return 0, t(lang, "season_evergreen")
+
+
 # ---------------- Domain Feature: Transit-Triggered Auto-Brief Automation ----------------
 
 def auto_draft_upcoming_transit_briefs(
@@ -378,6 +480,9 @@ def auto_draft_upcoming_transit_briefs(
     window_days: int | None = None,
 ) -> dict[str, Any]:
     """Detect upcoming transits within `window_days` and auto-draft complete Content Briefs into Kanban."""
+    from .article_keywords import build_in_article_recommendations, get_domain_and_repo_concepts
+    from .scorer import build_suggested_slug
+
     lead_days = window_days or int(profile.get("thresholds", {}).get("transit_auto_brief_days", 14))
     events = get_upcoming_celestial_events(start_dt=start_dt, days_ahead=max(21, lead_days + 7))
     due_events = [e for e in events if 0 <= int(e["days_away"]) <= lead_days]

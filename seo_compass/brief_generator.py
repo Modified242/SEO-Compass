@@ -22,6 +22,7 @@ def generate_content_brief(
     article_keywords: dict[str, Any] | None = None,
     llm_client: LLMCascadeClient | None = None,
     use_llm_cascade: bool = True,
+    related_live_articles: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Build a structured SEO Content Brief + LLM Strategy + Validated JSON-LD + Antigravity Prompt."""
     pk = str(cluster.get("primary_keyword") or "").strip()
@@ -110,6 +111,24 @@ def generate_content_brief(
     schema_validation = validate_json_ld_payload(json_ld_doc)
 
     # Assemble Markdown Content Brief
+    extra_meta_lines: list[str] = []
+    if cluster.get("trend_tag"):
+        extra_meta_lines.append(f"- **Seasonality / Timing:** {cluster['trend_tag']}")
+    if cluster.get("source_label") or cluster.get("source"):
+        extra_meta_lines.append(f"- **Discovery Channel(s):** `{cluster.get('source_label') or cluster.get('source')}`")
+    if cluster.get("competitor_url"):
+        extra_meta_lines.append(f"- **Competitor Reference (Topic Idea Only):** `{cluster['competitor_url']}`")
+    if cluster.get("live_status_code") == "duplicate":
+        extra_meta_lines.append(
+            f"- **⚠️ Live Duplicate Warning ({cluster.get('live_similarity', 80)}%):** "
+            f"`{cluster.get('live_matched_title', '')}` ({cluster.get('live_matched_url', '')})"
+        )
+    elif cluster.get("live_status_code") == "similar":
+        extra_meta_lines.append(
+            f"- **🟠 Overlap Advisory ({cluster.get('live_similarity', 60)}%):** "
+            f"Differentiate from `{cluster.get('live_matched_title', '')}` ({cluster.get('live_matched_url', '')})"
+        )
+
     md_lines: list[str] = [
         f"# SEO Content Brief: {pk.title()}",
         "",
@@ -120,6 +139,7 @@ def generate_content_brief(
         f"- **Search Intent:** {cluster.get('intent', 'Informational')} ({cluster.get('funnel', '')})",
         f"- **Opportunity Score:** {cluster.get('opportunity_score', 0)} / 100 ({cluster.get('repo_badge', '')})",
         f"- **Strategy Engine:** `{llm_strategy['provider_used']}` (`{llm_strategy['model_used']}`)",
+        *extra_meta_lines,
         "",
         "---",
         "",
@@ -184,6 +204,9 @@ def generate_content_brief(
     if pillars:
         for p in pillars:
             md_lines.append(f"- Link to **`{p['rel_path']}`** ({p['title']})")
+    elif related_live_articles:
+        for la in related_live_articles[:4]:
+            md_lines.append(f"- Link to **[{la.get('title', la.get('slug', ''))}]({la.get('url', '')})**")
     else:
         md_lines.append("- Link upward to the main homepage (`/`) and primary category hub.")
 

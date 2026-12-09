@@ -81,7 +81,7 @@ class TestServerLLMAndMinifier(unittest.TestCase):
 
             code, body = dispatch_http(handler_cls, "GET /api/health HTTP/1.1\r\nHost: localhost\r\n\r\n")
             self.assertEqual(code, 200)
-            self.assertEqual(json.loads(body)["version"], "2.0.0")
+            self.assertEqual(json.loads(body)["version"], "3.0.0")
 
             code, body = dispatch_http(handler_cls, "GET /api/db/export?target=d1 HTTP/1.1\r\nHost: localhost\r\n\r\n")
             self.assertEqual(code, 200)

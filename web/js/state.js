@@ -1,10 +1,16 @@
-/* Centralized Application State & Theme Store (ES6 Module) */
+/* Centralized Application State, i18n & Theme Store (ES6 Module) */
 
 export const state = {
   profiles: [],
   activeProfile: null,
   repoScan: null,
+  siteIndex: null,
   clusters: [],
+  trendTopics: [],
+  competitorSitemaps: [],
+  competitorItems: [],
+  hubClusters: [],
+  auditReport: null,
   recommendations: null,
   lastTelemetry: null,
   kanbanItems: [],
@@ -12,8 +18,18 @@ export const state = {
   articleKeywordsCache: {},
   activeBriefCluster: null,
   activeBriefData: null,
+  activeTab: "clusters", // 'clusters' | 'trends' | 'competitors' | 'hubs' | 'kanban' | 'audit'
+  uiLang: localStorage.getItem("seo_compass_lang") || "en",
+  translations: {},
   colorMode: localStorage.getItem("seo_compass_theme") || "dark",
 };
+
+export function tr(key, fallback = "") {
+  if (state.translations && Object.prototype.hasOwnProperty.call(state.translations, key)) {
+    return state.translations[key];
+  }
+  return fallback || key;
+}
 
 export function applyThemeAttributes() {
   const root = document.documentElement;

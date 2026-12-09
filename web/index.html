@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SEO Compass 2.0 — Async Keyword, Transit &amp; Mystical Content Intelligence</title>
+  <title>SEO Compass 3.0 — Unified SEO, Multi-Channel Radar &amp; Site Health Suite</title>
   <link rel="stylesheet" href="/css/app.css">
 </head>
 <body>
@@ -13,8 +13,8 @@
       <div class="brand">
         <div class="brand-icon" aria-hidden="true">🧭</div>
         <div>
-          <div class="brand-title">SEO Compass</div>
-          <div class="brand-sub">Async Keyword, LLM Cascade &amp; Repo-Angle Engine</div>
+          <div class="brand-title">SEO Compass 3.0</div>
+          <div class="brand-sub" id="brandSubtitle">Multi-Channel Trends • Competitor Gap • LLM Briefs • Site Health Audit</div>
         </div>
       </div>
 
@@ -26,26 +26,54 @@
     </div>
 
     <div class="topbar-right">
+      <div class="lang-segmented" role="group" aria-label="Interface Language">
+        <button class="lang-btn active" data-lang="en" title="English">EN</button>
+        <button class="lang-btn" data-lang="uk" title="Українська">UA</button>
+        <button class="lang-btn" data-lang="hu" title="Magyar">HU</button>
+      </div>
+
       <div class="pill-stat-group" style="display: inline-flex; align-items: center; background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-pill); overflow: hidden;">
         <button id="repoInspectBtn" style="background: none; border: none; padding: 6px 12px; color: var(--text-main); font-size: 12.5px; cursor: pointer; display: inline-flex; align-items: center; gap: 8px;" title="Inspect Pillar Pages, JSON-LD &amp; Visual Social Audit">
           <span class="dot dot-green" id="repoStatusDot"></span>
-          <span id="repoSummaryText">Scanning repo...</span>
+          <span id="repoSummaryText">Scanning site &amp; repo...</span>
+        </button>
+        <button id="liveSiteSyncBtn" style="background: var(--bg-hover); border: none; border-left: 1px solid var(--border); padding: 6px 10px; color: var(--accent); font-size: 12px; font-weight: 700; cursor: pointer;" title="Sync Live Site Articles &amp; Auto-Check Published Releases">
+          🌐 Sync
         </button>
         <button id="repoRefreshBtn" style="background: var(--bg-hover); border: none; border-left: 1px solid var(--border); padding: 6px 10px; color: var(--text-muted); cursor: pointer;" title="Refresh local repo scan">
           ↻
         </button>
       </div>
-      <button id="oracleMinerBtn" class="btn btn-ghost btn-sm" title="Mine conversational mystical Q&amp;A queries for AI Oracle prompts">🔮 Oracle Miner</button>
+
+      <button id="oracleMinerBtn" class="btn btn-ghost btn-sm" title="Mine conversational mystical Q&amp;A queries for AI Oracle prompts">🔮 Oracle</button>
       <button id="csvImportBtn" class="btn btn-ghost btn-sm" title="Import CSV exports from Google Keyword Planner, Ahrefs, or Semrush">📥 CSV</button>
-      <button id="exportD1Btn" class="btn btn-ghost btn-sm" title="Export local database as Cloudflare D1 SQL migration &amp; data dump">☁️ D1 Export</button>
-      <button id="themeToggleBtn" class="btn btn-ghost btn-sm" title="Toggle Dark / Light Theme">🌓 Theme</button>
+      <button id="exportD1Btn" class="btn btn-ghost btn-sm" title="Export local database as Cloudflare D1 SQL migration &amp; data dump">☁️ D1</button>
+      <button id="themeToggleBtn" class="btn btn-ghost btn-sm" title="Toggle Dark / Light Theme">🌓</button>
     </div>
   </header>
 
-  <!-- Feature Toggles Strip -->
-  <section class="toggles-bar" aria-label="Module Toggles">
+  <!-- Feature & Channel Toggles Strip -->
+  <section class="toggles-bar" aria-label="Module & Channel Toggles">
     <div class="toggles-inner">
-      <span class="toggles-label">Active Modules:</span>
+      <span class="toggles-label">Channels &amp; Modules:</span>
+
+      <label class="toggle-chip" title="Google Chrome Suggest US with relevance scoring">
+        <input type="checkbox" id="toggleGoogle" checked>
+        <span class="toggle-slider"></span>
+        <span class="toggle-text">🔍 Google US</span>
+      </label>
+
+      <label class="toggle-chip" title="Pinterest US Visual, Tarot Spreads &amp; Rituals Typeahead">
+        <input type="checkbox" id="togglePinterest" checked>
+        <span class="toggle-slider"></span>
+        <span class="toggle-text">📌 Pinterest US</span>
+      </label>
+
+      <label class="toggle-chip" title="Reddit Hot &amp; Rising across 5 Astrology/Tarot subreddits">
+        <input type="checkbox" id="toggleReddit" checked>
+        <span class="toggle-slider"></span>
+        <span class="toggle-text">👽 Reddit US</span>
+      </label>
 
       <label class="toggle-chip" title="Compare top clusters against your anchor keyword onto a unified 0–100 Google Trends scale">
         <input type="checkbox" id="toggleTrends" checked>
@@ -56,43 +84,61 @@
       <label class="toggle-chip" title="Enable live Top-20 organic SERP inspection, competitor H2 extraction, and Forum Weak-Spot detection">
         <input type="checkbox" id="toggleSerp" checked>
         <span class="toggle-slider"></span>
-        <span class="toggle-text">🔍 Live Top-20 SERP Peek</span>
+        <span class="toggle-text">🎯 Top-20 SERP</span>
       </label>
 
-      <label class="toggle-chip" title="Show the Editorial Kanban Board (planned items also feed into the Duplicate Angle Shield)">
-        <input type="checkbox" id="toggleKanban" checked>
-        <span class="toggle-slider"></span>
-        <span class="toggle-text">📋 Kanban Tracker</span>
-      </label>
-
-      <label class="toggle-chip" title="Ephemeris Radar: upcoming New Moons, Full Moons, Ingresses &amp; Mercury Stations">
+      <label class="toggle-chip" title="Ephemeris &amp; Eclipse Radar: New/Full Moons, Ingresses, Eclipses &amp; Retrogrades">
         <input type="checkbox" id="toggleAstro" checked>
         <span class="toggle-slider"></span>
-        <span class="toggle-text">🌙 Astro Celestial Radar</span>
+        <span class="toggle-text">🌙 Astro Radar</span>
       </label>
 
-      <label class="toggle-chip toggle-highlight" title="Pillar-Safe Rule: hide topics already covered by existing HTML pages or Kanban cards">
+      <label class="toggle-chip toggle-highlight" title="Pillar-Safe Rule: hide topics already covered by existing HTML pages, live site, or Kanban cards">
         <input type="checkbox" id="toggleHideCovered" checked>
         <span class="toggle-slider"></span>
-        <span class="toggle-text">🛡️ Hide Covered Duplicates</span>
+        <span class="toggle-text">🛡️ Hide Covered</span>
       </label>
     </div>
   </section>
 
   <main class="container">
-    <!-- Toggleable Astro Celestial Event Radar + Transit Auto-Brief Automation -->
+    <!-- Executive KPI Strip (Merged from Astro Radar) -->
+    <section class="kpi-grid" aria-label="Executive KPI Summary">
+      <div class="kpi-card">
+        <div class="kpi-label" id="kpiTotalLabel">TOTAL ITEMS</div>
+        <div class="kpi-value kpi-gold" id="kpiTotalVal">0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label" id="kpiUniqueLabel">UNIQUE GAPS</div>
+        <div class="kpi-value kpi-green" id="kpiUniqueVal">0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label" id="kpiKanbanLabel">IN KANBAN</div>
+        <div class="kpi-value kpi-cyan" id="kpiKanbanVal">0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label" id="kpiDupsLabel">DUPLICATES / ISSUES</div>
+        <div class="kpi-value kpi-red" id="kpiDupsVal">0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label" id="kpiClustersLabel">HUB CLUSTERS</div>
+        <div class="kpi-value kpi-purple" id="kpiClustersVal">0</div>
+      </div>
+    </section>
+
+    <!-- Toggleable Celestial Event & Eclipse Radar + Transit Auto-Briefs -->
     <section id="astroRadarSection" class="panel radar-panel hidden">
       <div class="panel-header">
         <div>
-          <h2 class="panel-title">🌙 Celestial Event Radar <span class="badge badge-amber">Next 75 Days (UTC)</span></h2>
-          <p class="panel-desc">Upcoming New Moons, Full Moons, Zodiac Ingresses &amp; Mercury Stations—click any event to research or auto-draft briefs days in advance.</p>
+          <h2 class="panel-title">🌙 <span id="radarTitleText">Celestial, Eclipse &amp; Transit Radar</span> <span class="badge badge-amber">Publish 10–21d Ahead</span></h2>
+          <p class="panel-desc">Upcoming New Moons, Full Moons, Eclipses, Zodiac Ingresses, Venus &amp; Mercury Retrogrades — click any event to scan or auto-draft briefs.</p>
         </div>
         <button id="autoTransitBriefsBtn" class="btn btn-secondary btn-sm" title="Automatically generate &amp; queue Content Briefs into Kanban for upcoming transits within lead window">⚡ Auto-Draft Upcoming Transit Briefs</button>
       </div>
       <div id="astroRadarGrid" class="radar-grid"></div>
     </section>
 
-    <!-- Search & Smart Auto-Discovery Box -->
+    <!-- Unified Command & Smart Auto-Discovery Bar -->
     <section class="panel search-panel">
       <div class="search-row">
         <div class="search-input-wrap">
@@ -100,11 +146,10 @@
             type="text"
             id="seedInput"
             class="search-input"
-            placeholder="Enter 1–4 seed topics (comma-separated), e.g. new moon in sagittarius, sagittarius tarot card, daily horoscope"
+            placeholder="Enter 1–4 seed topics (comma-separated), e.g. mercury retrograde, venus in scorpio, sagittarius tarot"
             autocomplete="off"
           >
         </div>
-        <!-- NEW: Dual-Mode Toggle -->
         <select id="extraction-mode" class="select-control ui-toggle" aria-label="Keyword Extraction Mode" title="Switch TF-IDF Keyword Extraction Mode">
           <option value="consensus" selected>Consensus (Top 20)</option>
           <option value="edge">Edge (Compare #1)</option>
@@ -113,8 +158,10 @@
           <input type="checkbox" id="deepModeCheck">
           <span>Deep A–Z</span>
         </label>
-        <button id="runSearchBtn" class="btn btn-primary">🧭 Discover Angles</button>
+        <button id="runSearchBtn" class="btn btn-primary">🧭 Discover &amp; Scan</button>
         <button id="smartDiscoverBtn" class="btn btn-secondary" title="Scan your local repo &amp; upcoming calendar to auto-generate missing topic seeds">✨ Auto-Find Repo Gaps</button>
+        <button id="quickCompScanBtn" class="btn btn-ghost" title="Crawl competitor XML sitemaps to uncover Content Gaps">🕵️ Competitor Spy</button>
+        <button id="quickSiteAuditBtn" class="btn btn-ghost" title="Run Live Site Technical SEO Health Audit">🩺 Site Audit</button>
       </div>
 
       <div id="smartSeedsBar" class="smart-seeds-bar hidden">
@@ -128,95 +175,275 @@
       </div>
     </section>
 
-    <!-- Data-Backed In-Search Keyword Recommender Panel -->
-    <section id="recommendationsSection" class="panel recommender-panel hidden">
-      <div class="panel-header">
-        <div>
-          <h2 class="panel-title">🎯 Data-Backed Article Picks <span class="badge badge-green" id="recEvaluatedBadge">0 Queries Analyzed</span></h2>
-          <p class="panel-desc">Winning article angles backed by Chrome Suggest percentiles, dropdown slot rank, Anchor Trends, and Repo Synergy.</p>
-        </div>
+    <!-- Unified 6-Tab Workspace Switcher -->
+    <div class="workspace-tabs-bar">
+      <div class="workspace-tabs" role="tablist">
+        <button class="tab-btn active" data-tab="clusters" id="tabBtnClusters">🧭 Smart Clusters (0)</button>
+        <button class="tab-btn" data-tab="trends" id="tabBtnTrends">📡 Multi-Channel Trends (0)</button>
+        <button class="tab-btn" data-tab="competitors" id="tabBtnCompetitors">🕵️ Competitor Gap (0)</button>
+        <button class="tab-btn" data-tab="hubs" id="tabBtnHubs">🧩 Hub Clusters (0)</button>
+        <button class="tab-btn" data-tab="kanban" id="tabBtnKanban">📋 Kanban &amp; Queue (0)</button>
+        <button class="tab-btn" data-tab="audit" id="tabBtnAudit">🩺 Site Health Audit (0)</button>
       </div>
-      <div id="topPicksGrid" class="rec-cards-grid"></div>
-      <div id="modifierRadarBar" class="modifier-radar-bar hidden">
-        <div class="modifier-radar-title">🔬 High-Signal Sub-Topic Modifiers Found Inside This Search:</div>
-        <div id="modifierRadarChips" class="chips-wrap"></div>
+      <div class="flex-gap-sm">
+        <button id="exportCurrentCsvBtn" class="btn btn-ghost btn-sm" title="Export active tab rows to Excel-ready UTF-8 CSV">💾 Export CSV</button>
       </div>
-    </section>
+    </div>
 
-    <!-- Dual-Mode TF-IDF Keyword Extraction Panel -->
-    <section id="extractedKeywordsSection" class="panel hidden">
-      <div class="panel-header">
-        <div>
-          <h2 class="panel-title">🧬 Dual-Mode TF-IDF Keywords <span class="badge badge-purple" id="keywordsModeBadge">Consensus (Top 20)</span></h2>
-          <p class="panel-desc" id="keywords-subtitle">Scored by Top 20 Frequency</p>
+    <!-- TAB 1: Smart Clusters, Picks & Dual-Mode TF-IDF -->
+    <div id="tabPanel-clusters" class="tab-panel">
+      <section id="recommendationsSection" class="panel recommender-panel hidden mb-sm">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">🎯 Data-Backed Article Picks <span class="badge badge-green" id="recEvaluatedBadge">0 Queries Analyzed</span></h2>
+            <p class="panel-desc">Winning article angles backed by Chrome Suggest percentiles, Pinterest/Reddit cross-channel signals, Anchor Trends, and Repo Synergy.</p>
+          </div>
         </div>
-      </div>
-      <div id="keyword-list" class="kw-list"></div>
-    </section>
+        <div id="topPicksGrid" class="rec-cards-grid"></div>
+        <div id="modifierRadarBar" class="modifier-radar-bar hidden">
+          <div class="modifier-radar-title">🔬 High-Signal Sub-Topic Modifiers Found Inside This Search:</div>
+          <div id="modifierRadarChips" class="chips-wrap"></div>
+        </div>
+      </section>
 
-    <!-- Results Filter & Telemetry Strip -->
-    <section id="resultsSection" class="panel hidden">
-      <div class="results-toolbar">
-        <div class="telemetry-stats" id="telemetryStats"></div>
-        <div class="filter-controls">
-          <input type="text" id="tableFilterInput" class="input-sm" placeholder="Filter clusters...">
-          <select id="intentFilterSelect" class="select-sm">
-            <option value="all">All Intents</option>
-            <option value="Question / PAA">Question / PAA</option>
-            <option value="Interactive / Tool Fit">Interactive / Tool Fit</option>
-            <option value="Comparison / Evaluation">Comparison / Evaluation</option>
-            <option value="Informational">Informational</option>
-          </select>
-          <select id="angleFilterSelect" class="select-sm">
-            <option value="all">All Angles</option>
-          </select>
+      <section id="extractedKeywordsSection" class="panel hidden mb-sm">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">🧬 Dual-Mode TF-IDF Keywords <span class="badge badge-purple" id="keywordsModeBadge">Consensus (Top 20)</span></h2>
+            <p class="panel-desc" id="keywords-subtitle">Scored by Top 20 Frequency</p>
+          </div>
         </div>
-      </div>
+        <div id="keyword-list" class="kw-list"></div>
+      </section>
 
-      <div class="table-wrap">
-        <table class="clusters-table">
-          <thead>
-            <tr>
-              <th style="width: 82px;">Score</th>
-              <th>Article Cluster &amp; Primary Keyword</th>
-              <th style="width: 195px;">Demand &amp; Trend</th>
-              <th style="width: 165px;">Intent &amp; Angle</th>
-              <th style="width: 220px;">Pillar-Safe Repo Fit</th>
-              <th style="width: 230px; text-align: right;">Actions</th>
-            </tr>
-          </thead>
-          <tbody id="clustersTableBody"></tbody>
-        </table>
-      </div>
-    </section>
+      <section id="resultsSection" class="panel">
+        <div class="results-toolbar">
+          <div class="telemetry-stats" id="telemetryStats">
+            <span class="badge badge-muted">Run a search or click a Celestial Event to discover article clusters.</span>
+          </div>
+          <div class="filter-controls">
+            <input type="text" id="tableFilterInput" class="input-sm" placeholder="Filter clusters...">
+            <select id="intentFilterSelect" class="select-sm">
+              <option value="all">All Intents</option>
+              <option value="Question / PAA">Question / PAA</option>
+              <option value="Interactive / Tool Fit">Interactive / Tool Fit</option>
+              <option value="Comparison / Evaluation">Comparison / Evaluation</option>
+              <option value="Informational">Informational</option>
+            </select>
+            <select id="angleFilterSelect" class="select-sm">
+              <option value="all">All Angles</option>
+            </select>
+          </div>
+        </div>
 
-    <!-- Toggleable Kanban Editorial Board -->
-    <section id="kanbanSection" class="panel kanban-panel">
-      <div class="panel-header">
-        <div>
-          <h2 class="panel-title">📋 Editorial Kanban Tracker <span class="badge badge-cyan" id="kanbanCountBadge">0 Articles</span></h2>
-          <p class="panel-desc">Track planned &amp; auto-drafted transit briefs. Every card here activates the <strong>Duplicate Angle Shield</strong>.</p>
+        <div class="table-wrap">
+          <table class="clusters-table">
+            <thead>
+              <tr>
+                <th style="width: 82px;">Score</th>
+                <th>Article Cluster &amp; Primary Keyword</th>
+                <th style="width: 215px;">Demand, Season &amp; Trend</th>
+                <th style="width: 170px;">Intent &amp; Angle</th>
+                <th style="width: 225px;">Pillar-Safe Repo &amp; Live Fit</th>
+                <th style="width: 235px; text-align: right;">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="clustersTableBody">
+              <tr><td colspan="6" class="empty-table-cell">Enter a seed keyword above and click <strong>🧭 Discover &amp; Scan</strong> to evaluate Google US, Pinterest US, Reddit US &amp; Anchor Trends.</td></tr>
+            </tbody>
+          </table>
         </div>
-      </div>
-      <div class="kanban-grid">
-        <div class="kanban-col" data-status="idea">
-          <div class="kanban-col-header">💡 Idea <span class="col-count" id="count-idea">0</span></div>
-          <div class="kanban-cards" id="col-idea"></div>
+      </section>
+    </div>
+
+    <!-- TAB 2: Multi-Channel Trends Radar (Google US + Pinterest US + Reddit US) -->
+    <div id="tabPanel-trends" class="tab-panel hidden">
+      <section class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">📡 Multi-Channel Trend Radar <span class="badge badge-cyan" id="trendsCountBadge">0 Topics</span></h2>
+            <p class="panel-desc">Fused live demand across Google US, Pinterest US (Tarot/Rituals) &amp; Reddit US (5 subreddits) with cross-channel boost, seasonality tags &amp; fuzzy site dedup.</p>
+          </div>
+          <div class="filter-controls">
+            <input type="text" id="trendsSearchInput" class="input-sm" placeholder="Filter topics...">
+            <select id="trendsPresetFilter" class="select-sm"></select>
+          </div>
         </div>
-        <div class="kanban-col" data-status="planned">
-          <div class="kanban-col-header">🗓️ Planned <span class="col-count" id="count-planned">0</span></div>
-          <div class="kanban-cards" id="col-planned"></div>
+        <div class="table-wrap">
+          <table class="clusters-table">
+            <thead>
+              <tr>
+                <th style="width: 78px;">Score</th>
+                <th style="width: 155px;">Site / Kanban Status</th>
+                <th style="width: 155px;">Seasonality</th>
+                <th>Topic / Search Query</th>
+                <th style="width: 195px;">Match / Overlap</th>
+                <th style="width: 145px;">Source</th>
+                <th style="width: 175px; text-align: right;">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="trendsTableBody">
+              <tr><td colspan="7" class="empty-table-cell">Run <strong>🧭 Discover &amp; Scan</strong> with Google, Pinterest, or Reddit channels enabled.</td></tr>
+            </tbody>
+          </table>
         </div>
-        <div class="kanban-col" data-status="drafting">
-          <div class="kanban-col-header">✍️ Drafting <span class="col-count" id="count-drafting">0</span></div>
-          <div class="kanban-cards" id="col-drafting"></div>
+      </section>
+    </div>
+
+    <!-- TAB 3: Competitor Sitemap Spy (Content Gap) -->
+    <div id="tabPanel-competitors" class="tab-panel hidden">
+      <section class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">🕵️ Competitor Sitemap Spy (Content Gap) <span class="badge badge-green" id="compGapCountBadge">0 Gaps</span></h2>
+            <p class="panel-desc">Crawls competitor XML sitemaps, scores freshness (&lt;lastmod&gt;) &amp; transit seasonality, and highlights topics missing from your live site &amp; Kanban.</p>
+          </div>
         </div>
-        <div class="kanban-col" data-status="published">
-          <div class="kanban-col-header">🚀 Published <span class="col-count" id="count-published">0</span></div>
-          <div class="kanban-cards" id="col-published"></div>
+
+        <div class="competitor-bar">
+          <div class="flex-between">
+            <div class="flex-gap-sm">
+              <input type="text" id="addCompetitorInput" class="input-sm" style="width: 260px;" placeholder="Add domain or sitemap.xml (e.g. cafeastrology.com)">
+              <button id="addCompetitorBtn" class="btn btn-ghost btn-sm">➕ Add Sitemap</button>
+            </div>
+            <div class="flex-gap-sm">
+              <input type="text" id="compKeywordFilter" class="input-sm" style="width: 210px;" placeholder="Optional topic filter (e.g. scorpio)">
+              <select id="compStatusFilter" class="select-sm">
+                <option value="all">All Competitor Topics</option>
+                <option value="unique" selected>🟢 Unique Gaps Only</option>
+                <option value="queued">🟡 In Kanban</option>
+                <option value="duplicate">🔴 Already Covered</option>
+              </select>
+              <button id="runCompetitorScanBtn" class="btn btn-primary btn-sm">🔍 Scan Competitor Sitemaps</button>
+            </div>
+          </div>
+          <div id="competitorChipsWrap" class="chips-wrap"></div>
         </div>
-      </div>
-    </section>
+
+        <div class="table-wrap">
+          <table class="clusters-table">
+            <thead>
+              <tr>
+                <th style="width: 78px;">Score</th>
+                <th style="width: 150px;">Site Status</th>
+                <th style="width: 150px;">Seasonality</th>
+                <th>Competitor Topic (Gap)</th>
+                <th style="width: 175px;">Competitor &amp; Updated</th>
+                <th style="width: 145px;">Intent</th>
+                <th style="width: 175px; text-align: right;">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="competitorsTableBody">
+              <tr><td colspan="7" class="empty-table-cell">Click <strong>🔍 Scan Competitor Sitemaps</strong> to uncover missing content opportunities.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <!-- TAB 4: Hub & Spokes Topical Coverage Clusters -->
+    <div id="tabPanel-hubs" class="tab-panel hidden">
+      <section class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">🧩 Hub &amp; Spokes Topical Coverage Matrix <span class="badge badge-purple" id="hubsCountBadge">0 Hubs</span></h2>
+            <p class="panel-desc">Aggregates Google, Pinterest, Reddit &amp; Competitor topics into SEO Pillars so you can spot under-covered hubs and plan internal linking architecture.</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="clusters-table">
+            <thead>
+              <tr>
+                <th style="width: 85px;">Demand</th>
+                <th style="width: 145px;">Site Coverage</th>
+                <th style="width: 110px;">New Gaps</th>
+                <th style="width: 190px;">SEO Hub Cluster</th>
+                <th>Recommended Pillar Page</th>
+                <th style="width: 110px;">Total / Live</th>
+                <th style="width: 155px; text-align: right;">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="hubsTableBody">
+              <tr><td colspan="7" class="empty-table-cell">Run a Trend Scan or Competitor Sitemap Scan to build your Hub &amp; Spokes coverage matrix.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <!-- TAB 5: Editorial Kanban & Live Release Sync -->
+    <div id="tabPanel-kanban" class="tab-panel hidden">
+      <section id="kanbanSection" class="panel kanban-panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">📋 Editorial Kanban &amp; Release Queue <span class="badge badge-cyan" id="kanbanCountBadge">0 Articles</span></h2>
+            <p class="panel-desc">Shared live between Web UI &amp; Desktop GUI. Every card activates the <strong>Duplicate Angle Shield</strong>. Use <strong>Sync Live Releases</strong> to auto-promote published articles.</p>
+          </div>
+          <div class="flex-gap-sm">
+            <button id="syncKanbanReleasesBtn" class="btn btn-secondary btn-sm">🔄 Sync Live Releases</button>
+          </div>
+        </div>
+        <div class="kanban-grid">
+          <div class="kanban-col" data-status="idea">
+            <div class="kanban-col-header">💡 Idea <span class="col-count" id="count-idea">0</span></div>
+            <div class="kanban-cards" id="col-idea"></div>
+          </div>
+          <div class="kanban-col" data-status="planned">
+            <div class="kanban-col-header">🗓️ Planned <span class="col-count" id="count-planned">0</span></div>
+            <div class="kanban-cards" id="col-planned"></div>
+          </div>
+          <div class="kanban-col" data-status="drafting">
+            <div class="kanban-col-header">✍️ Drafting <span class="col-count" id="count-drafting">0</span></div>
+            <div class="kanban-cards" id="col-drafting"></div>
+          </div>
+          <div class="kanban-col" data-status="published">
+            <div class="kanban-col-header">🚀 Published <span class="col-count" id="count-published">0</span></div>
+            <div class="kanban-cards" id="col-published"></div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- TAB 6: Live Technical Site Health SEO Auditor -->
+    <div id="tabPanel-audit" class="tab-panel hidden">
+      <section class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">🩺 Live Site Health SEO Audit <span class="badge badge-amber" id="auditHealthBadge">Not Run Yet</span></h2>
+            <p class="panel-desc">Crawls live sitemap.xml, catalog hubs &amp; articles for HTTP errors, orphan pages, duplicate &lt;title&gt; tags, short descriptions, missing JSON-LD/OG tags &amp; broken internal links.</p>
+          </div>
+          <div class="flex-gap-sm">
+            <select id="auditSeverityFilter" class="select-sm">
+              <option value="all">All Severities</option>
+              <option value="crit">🔴 Critical Only</option>
+              <option value="warn">🟠 Warnings Only</option>
+              <option value="ok">🟢 Passed</option>
+            </select>
+            <button id="runSiteAuditBtn" class="btn btn-primary btn-sm">🩺 Run Full Live Site Audit</button>
+          </div>
+        </div>
+
+        <div id="auditSummaryBanner" class="audit-summary-banner hidden"></div>
+
+        <div class="table-wrap">
+          <table class="clusters-table">
+            <thead>
+              <tr>
+                <th style="width: 115px;">Severity</th>
+                <th style="width: 175px;">Issue Type</th>
+                <th style="width: 90px;">Inbound</th>
+                <th style="width: 220px;">Page / Article</th>
+                <th>Diagnosis</th>
+                <th style="width: 250px;">Recommended Fix</th>
+              </tr>
+            </thead>
+            <tbody id="auditTableBody">
+              <tr><td colspan="6" class="empty-table-cell">Click <strong>🩺 Run Full Live Site Audit</strong> to inspect your live domain for technical SEO issues.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
   </main>
 
   <!-- Modal: SEO Content Brief & In-Article Keyword Recommender -->
@@ -270,6 +497,22 @@
     </div>
   </div>
 
+  <!-- Modal: Hub & Spokes Cluster Architecture Brief -->
+  <div id="hubBriefModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3 id="hubBriefModalTitle">🧩 Hub &amp; Spokes Cluster Architecture</h3>
+        <button class="modal-close" data-close="hubBriefModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="flex-gap-sm mb-sm">
+          <button id="copyHubBriefBtn" class="btn btn-primary btn-sm">📋 Copy Cluster Plan</button>
+        </div>
+        <textarea id="hubBriefTextBox" class="code-box" rows="18" readonly></textarea>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal: Live SERP Top-20 Competitor Peek -->
   <div id="serpModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal-card modal-lg">
@@ -285,7 +528,7 @@
   <div id="repoModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal-card modal-xl">
       <div class="modal-header">
-        <h3>🛡️ Protected Repo Pages, JSON-LD &amp; Visual Social Audit (X / IG / Pinterest)</h3>
+        <h3>🛡️ Protected Repo Pages, Live Site Index, JSON-LD &amp; Visual Social Audit</h3>
         <button class="modal-close" data-close="repoModal">&times;</button>
       </div>
       <div class="modal-body" id="repoModalBody"></div>

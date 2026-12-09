@@ -4,6 +4,37 @@ import { apiFetch, getExtractionMode } from "./api.js";
 import { state } from "./state.js";
 import { escapeHtml, showToast } from "./utils.js";
 
+export async function openBriefForTopicObj(rec, opts = {}) {
+  if (!rec || !state.activeProfile) return;
+  const pk = String(rec.primary_keyword || rec.topic || "").trim().toLowerCase();
+  if (!pk) return;
+  let existing = state.clusters.find((c) => c.primary_keyword === pk);
+  if (!existing) {
+    existing = {
+      primary_keyword: pk,
+      cluster_title: pk.replace(/\b\w/g, (ch) => ch.toUpperCase()),
+      opportunity_score: Number(rec.score || rec.opportunity_score || 75),
+      intent: rec.intent || "Informational",
+      funnel: "Multi-Channel Discovery",
+      angle: "general",
+      repo_badge: rec.site_status || "New Topic",
+      trend_tag: rec.trend_tag || "",
+      source_label: rec.source || "Multi-Channel",
+      competitor_url: rec.competitor_url || "",
+      live_status_code: rec.status_code || "unique",
+      live_similarity: rec.similarity || 0,
+      live_matched_title: rec.matched_article || "",
+      live_matched_url: rec.matched_url || "",
+      supporting_keywords: [],
+      question_keywords: [],
+      pillar_links: [],
+      matched_widgets: [],
+    };
+    state.clusters = [existing, ...state.clusters];
+  }
+  await openBriefForKeyword(pk, opts);
+}
+
 export async function openBriefForKeyword(primaryKw, opts = {}) {
   const cluster = state.clusters.find((c) => c.primary_keyword === primaryKw);
   if (!cluster || !state.activeProfile) return;

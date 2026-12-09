@@ -54,7 +54,7 @@ ANGLE_TAXONOMY: list[tuple[str, set[str]]] = [
     ("checklist_howto", {"checklist", "tutorial", "step by step", "for beginners", "beginner", "beginners"}),
 ]
 
-SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", "dist", "build", "css", "js", "icon", "image", "images"}
+SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", ".venv-tools", "venv", "dist", "build", "css", "js", "icon", "image", "images", "SEO-Compass", "video-studio", "templates"}
 UTILITY_FILENAMES = {"privacy.html", "terms.html", "support.html", "helpcenter.html", "404.html"}
 
 
@@ -355,6 +355,8 @@ def _resolve_repo_path(repo_path_str: str) -> Path | None:
     if not Path(raw).is_absolute():
         candidates.insert(0, (project_root / raw).resolve())
     if "astro-insight" in raw.lower():
+        if project_root.parent.name.lower() in {"astro-insight", "astro-insight-test-rendszer"}:
+            candidates.insert(0, project_root.parent.resolve())
         candidates.append((project_root.parent / "Astro-Insight").resolve())
         candidates.append((project_root.parent / "Astro-insight-test-rendszer").resolve())
     for c in candidates:
