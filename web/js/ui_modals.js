@@ -206,8 +206,8 @@ function renderInBriefKeywordPicker(primaryKw, ak) {
   telemetryEl.innerHTML = `Mined from <strong>${ak.serp_docs_analyzed || 0}</strong> ranking SERP articles (<strong>${ak.serp_concepts_mined || 0}</strong> competitor sub-concepts) + <strong>${ak.domain_concepts_seeded || 0}</strong> domain entities · Validated via <strong>${ak.suggest_prompts_run || 0}</strong> Chrome Suggest prompts (<code>${escapeHtml(ak.autocomplete_status || "n/a")}</code>).`;
 
   const bucketDefs = [
-    { key: "h2", title: "📑 Subtopic <h2> Keywords", subtitle: "Dedicate a section" },
-    { key: "semantic", title: "🧠 In-Topic Concepts & Entities", subtitle: "Weave into body copy" },
+    { key: "h2", title: "📑 Subtopic &lt;h2&gt; Keywords", subtitle: "Dedicate a section" },
+    { key: "semantic", title: "🧠 In-Topic Concepts &amp; Entities", subtitle: "Weave into body copy" },
     { key: "faq", title: "❓ Reader FAQ Questions", subtitle: "FAQPage schema" },
   ];
 

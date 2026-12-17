@@ -29,15 +29,19 @@ def generate_content_brief(
     pk = str(cluster.get("primary_keyword") or "").strip()
     brand = str(profile.get("name") or "Project")
     domain = str(profile.get("domain") or "https://example.com").rstrip("/")
-    slug = str(cluster.get("suggested_slug") or f"articles/{pk.replace(' ', '-')}.html")
-    canonical_url = f"{domain}/{slug.lstrip('/')}"
-    angle = str(cluster.get("angle") or "general")
     title_fix = cluster.get("title_fix") if isinstance(cluster.get("title_fix"), dict) else None
     action_type = str(
         brief_mode
         or cluster.get("action_type")
         or ("title_fix" if title_fix else "new_page")
     )
+    slug = (
+        str(title_fix.get("rel_path"))
+        if action_type == "title_fix" and title_fix and title_fix.get("rel_path")
+        else str(cluster.get("suggested_slug") or f"articles/{pk.replace(' ', '-')}.html")
+    )
+    canonical_url = f"{domain}/{slug.lstrip('/')}"
+    angle = str(cluster.get("angle") or "general")
     serp_xray = (
         serp_data.get("serp_xray")
         if isinstance(serp_data, dict) and isinstance(serp_data.get("serp_xray"), dict)

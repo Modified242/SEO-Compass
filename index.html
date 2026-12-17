@@ -2614,10 +2614,10 @@
       const pk = cluster.primary_keyword;
       const brand = profile.name || "Astro Insight";
       const domain = (profile.domain || "https://astroinsight.space").replace(/\/$/, "");
-      const slug = cluster.suggested_slug;
-      const canonical = `${domain}/${slug}`;
       const titleFix = cluster.title_fix || detectTitleFixBrowser(pk, state.repoPages, brand);
       const actionType = briefMode || cluster.action_type || (titleFix ? "title_fix" : "new_page");
+      const slug = (actionType === "title_fix" && titleFix?.rel_path) ? titleFix.rel_path : cluster.suggested_slug;
+      const canonical = `${domain}/${slug.replace(/^\/+/, "")}`;
       const cachedSerp = state.serpCache[pk] || null;
       const serpXray = cachedSerp?.serp_xray && cachedSerp.serp_xray.analyzed_count > 0 ? cachedSerp.serp_xray : null;
       const titleBase = pk.replace(/\b\w/g, (c) => c.toUpperCase());
@@ -4204,8 +4204,8 @@
       document.getElementById("briefKwTelemetry").innerHTML = `Mined <strong>${ak.wiki_concepts_count}</strong> Wikipedia topic concepts + <strong>${ak.domain_concepts_count}</strong> domain entities · Validated across <strong>${ak.suggest_prompts_run}</strong> live Google Suggest JSONP queries.`;
 
       const defs = [
-        { key: "h2", title: "📑 Subtopic <h2> Keywords", sub: "Dedicate a section" },
-        { key: "semantic", title: "🧠 In-Topic Concepts & Entities", sub: "Weave into body copy" },
+        { key: "h2", title: "📑 Subtopic &lt;h2&gt; Keywords", sub: "Dedicate a section" },
+        { key: "semantic", title: "🧠 In-Topic Concepts &amp; Entities", sub: "Weave into body copy" },
         { key: "faq", title: "❓ Reader FAQ Questions", sub: "FAQPage schema" }
       ];
 
