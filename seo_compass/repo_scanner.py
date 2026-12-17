@@ -351,12 +351,16 @@ def _resolve_repo_path(repo_path_str: str) -> Path | None:
     if not raw:
         return None
     project_root = Path(__file__).resolve().parent.parent
-    candidates = [Path(raw).expanduser()]
-    if not Path(raw).is_absolute():
-        candidates.insert(0, (project_root / raw).resolve())
+    explicit = Path(raw).expanduser()
+    if explicit.is_absolute():
+        if explicit.exists() and explicit.is_dir():
+            return explicit.resolve()
+        candidates = [explicit]
+    else:
+        candidates = [(project_root / raw).resolve(), explicit]
     if "astro-insight" in raw.lower():
         if project_root.parent.name.lower() in {"astro-insight", "astro-insight-test-rendszer"}:
-            candidates.insert(0, project_root.parent.resolve())
+            candidates.append(project_root.parent.resolve())
         candidates.append((project_root.parent / "Astro-Insight").resolve())
         candidates.append((project_root.parent / "Astro-insight-test-rendszer").resolve())
     for c in candidates:
@@ -372,6 +376,9 @@ def _parse_single_html_file(html_file: Path, rel_path: str, repo_root: Path | No
     try:
         raw = html_file.read_text(encoding="utf-8", errors="replace")
     except OSError:
+        return None
+    # Skip lightweight HTML meta-refresh redirect stubs (not real content pages)
+    if re.search(r'<meta[^>]+http-equiv=["\']refresh["\']', raw, flags=re.IGNORECASE):
         return None
     parser = _HTMLPageParser()
     parser.feed(raw)

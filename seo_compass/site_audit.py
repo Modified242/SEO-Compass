@@ -56,18 +56,18 @@ def parse_page_audit_signals(url: str, html_text: str, base_url: str, status_cod
     data["h1"] = _extract_tag_text(html_text, r"<h1[^>]*>(.*?)</h1>")
 
     m_desc = re.search(
-        r'<meta[^>]+name=["\']description["\'][^>]+content=["\']([^"\']*)["\']',
+        r'<meta[^>]+name=["\']description["\'][^>]+content=(["\'])((?:(?!\1).)*)\1',
         html_text,
-        flags=re.IGNORECASE,
+        flags=re.IGNORECASE | re.DOTALL,
     )
     if not m_desc:
         m_desc = re.search(
-            r'<meta[^>]+content=["\']([^"\']*)["\'][^>]+name=["\']description["\']',
+            r'<meta[^>]+content=(["\'])((?:(?!\1).)*)\1[^>]+name=["\']description["\']',
             html_text,
-            flags=re.IGNORECASE,
+            flags=re.IGNORECASE | re.DOTALL,
         )
     if m_desc:
-        data["meta_desc"] = unescape(m_desc.group(1)).strip()
+        data["meta_desc"] = unescape(m_desc.group(2)).strip()
 
     m_can = re.search(
         r'<link[^>]+rel=["\'][^"\']*canonical[^"\']*["\'][^>]+href=["\']([^"\']+)["\']',
