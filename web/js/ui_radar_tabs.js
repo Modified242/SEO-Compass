@@ -8,7 +8,7 @@ import { escapeHtml, showToast } from "./utils.js";
 
 export function switchWorkspaceTab(tabName) {
   state.activeTab = tabName;
-  const allTabs = ["clusters", "trends", "competitors", "hubs", "kanban", "audit"];
+  const allTabs = ["clusters", "titlefixes", "trends", "competitors", "hubs", "kanban", "audit"];
   allTabs.forEach((t) => {
     const panel = document.getElementById(`tabPanel-${t}`);
     if (panel) panel.classList.toggle("hidden", t !== tabName);
@@ -35,6 +35,7 @@ export function updateTabCounters() {
   };
 
   setTxt("tabBtnClusters", "tab_clusters_v2", "🧭 Smart Clusters ({count})", (state.clusters || []).length);
+  setTxt("tabBtnTitleFixes", "tab_titlefixes", "🏷️ Title Fixes ({count})", (state.titleFixes || []).length);
   setTxt("tabBtnTrends", "tab_trends", "📡 Multi-Channel Trends ({count})", (state.trendTopics || []).length);
   setTxt("tabBtnCompetitors", "tab_comp", "🕵️ Competitor Gap ({count})", uniqueGaps);
   setTxt("tabBtnHubs", "tab_clusters", "🧩 Hub Clusters ({count})", (state.hubClusters || []).length);
@@ -51,7 +52,12 @@ export function updateKpiBar() {
   let unique = 0;
   let dupsOrIssues = 0;
 
-  if (tab === "audit") {
+  if (tab === "titlefixes") {
+    const rows = state.titleFixes || [];
+    total = rows.length;
+    unique = rows.length;
+    dupsOrIssues = 0;
+  } else if (tab === "audit") {
     const rows = (state.auditReport && state.auditReport.rows) || [];
     total = rows.length;
     unique = rows.filter((r) => r.sev_code === "ok").length;

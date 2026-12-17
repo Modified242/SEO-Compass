@@ -182,10 +182,11 @@
       </div>
     </section>
 
-    <!-- Unified 6-Tab Workspace Switcher -->
+    <!-- Unified 7-Tab Workspace Switcher -->
     <div class="workspace-tabs-bar">
       <div class="workspace-tabs" role="tablist">
         <button class="tab-btn active" data-tab="clusters" id="tabBtnClusters">🧭 Smart Clusters (0)</button>
+        <button class="tab-btn" data-tab="titlefixes" id="tabBtnTitleFixes">🏷️ Title Fixes (0)</button>
         <button class="tab-btn" data-tab="trends" id="tabBtnTrends">📡 Multi-Channel Trends (0)</button>
         <button class="tab-btn" data-tab="competitors" id="tabBtnCompetitors">🕵️ Competitor Gap (0)</button>
         <button class="tab-btn" data-tab="hubs" id="tabBtnHubs">🧩 Hub Clusters (0)</button>
@@ -224,25 +225,12 @@
       </section>
 
       <section id="titleFixesSection" class="panel hidden mb-sm">
-        <div class="panel-header">
+        <div class="flex-between">
           <div>
-            <h2 class="panel-title">🏷️ $0 Title-Fix Quick Wins <span class="badge badge-amber" id="titleFixCountBadge">0 Quick Wins</span></h2>
-            <p class="panel-desc">Existing pages that already cover the topic but are missing high-value keyword words in their <code>&lt;title&gt;</code> tag — edit instead of writing from scratch.</p>
+            <strong class="text-accent">🏷️ $0 Title-Fix Quick Wins Detected</strong>
+            <span class="muted-note" id="titleFixBannerText">Existing pages can capture missing search words with a 1-line &lt;title&gt; edit.</span>
           </div>
-        </div>
-        <div class="table-wrap">
-          <table class="clusters-table">
-            <thead>
-              <tr>
-                <th style="width: 72px;">Priority</th>
-                <th>Existing Page &amp; Current &lt;title&gt;</th>
-                <th style="width: 210px;">Missing Title Words</th>
-                <th>Proposed &lt;title&gt;</th>
-                <th style="width: 190px; text-align: right;">Actions</th>
-              </tr>
-            </thead>
-            <tbody id="titleFixesBody"></tbody>
-          </table>
+          <button id="openTitleFixesTabBtn" class="btn btn-secondary btn-xs">View Title Fixes →</button>
         </div>
       </section>
 
@@ -280,6 +268,37 @@
             </thead>
             <tbody id="clustersTableBody">
               <tr><td colspan="6" class="empty-table-cell">Enter a seed keyword above and click <strong>🧭 Discover &amp; Scan</strong> to evaluate Google US, Pinterest US, Reddit US &amp; Anchor Trends.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <!-- TAB 1B: $0 Title-Fix Quick Wins -->
+    <div id="tabPanel-titlefixes" class="tab-panel hidden">
+      <section class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">🏷️ $0 Title-Fix Quick Wins <span class="badge badge-amber" id="titleFixCountBadge">0 Quick Wins</span></h2>
+            <p class="panel-desc">Existing pages that already cover the topic but are missing high-value keyword words in their <code>&lt;title&gt;</code> tag — copy a surgical Antigravity prompt instead of writing from scratch.</p>
+          </div>
+          <div class="flex-gap-sm">
+            <button id="rescanTitleFixesBtn" class="btn btn-primary btn-sm">↻ Rescan Repo Titles</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="clusters-table">
+            <thead>
+              <tr>
+                <th style="width: 72px;">Priority</th>
+                <th>Existing Page &amp; Current &lt;title&gt;</th>
+                <th style="width: 210px;">Missing Title Words</th>
+                <th>Proposed &lt;title&gt;</th>
+                <th style="width: 190px; text-align: right;">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="titleFixesBody">
+              <tr><td colspan="5" class="empty-table-cell">Click <strong>🏷️ Title Fixes</strong> or run a search to scan your repo for missing high-value title words.</td></tr>
             </tbody>
           </table>
         </div>

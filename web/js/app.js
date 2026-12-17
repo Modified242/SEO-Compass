@@ -150,6 +150,7 @@ async function activateProfile(profile) {
     refreshHistory(),
     loadCompetitors(),
     loadCachedSiteAudit(),
+    loadInitialTitleFixes(),
     t.astro_radar_enabled ? refreshAstroRadar(runSeedFromChip) : Promise.resolve(),
   ]);
 
@@ -339,6 +340,17 @@ async function runSmartAutoDiscovery() {
   }
 }
 
+async function loadInitialTitleFixes() {
+  if (!state.activeProfile) return;
+  try {
+    const data = await apiFetch(
+      `/api/title-fixes?profile_id=${encodeURIComponent(state.activeProfile.id)}`
+    );
+    state.titleFixes = data.title_fixes || [];
+    renderTitleFixesPanel();
+  } catch (_) {}
+}
+
 async function runTitleFixScan() {
   if (!state.activeProfile) return;
   const btn = document.getElementById("scanTitleFixesBtn");
@@ -364,7 +376,7 @@ async function runTitleFixScan() {
         );
     state.titleFixes = data.title_fixes || [];
     renderTitleFixesPanel();
-    switchWorkspaceTab("clusters");
+    switchWorkspaceTab("titlefixes");
     if (state.titleFixes.length) {
       showToast(`Found ${state.titleFixes.length} $0 Title-Fix quick win(s) across ${data.repo_page_count} repo pages!`);
     } else {
@@ -479,6 +491,10 @@ function bindEvents() {
   document.getElementById("smartDiscoverBtn").addEventListener("click", runSmartAutoDiscovery);
   const titleFixBtn = document.getElementById("scanTitleFixesBtn");
   if (titleFixBtn) titleFixBtn.addEventListener("click", runTitleFixScan);
+  const rescanTfBtn = document.getElementById("rescanTitleFixesBtn");
+  if (rescanTfBtn) rescanTfBtn.addEventListener("click", runTitleFixScan);
+  const openTfTabBtn = document.getElementById("openTitleFixesTabBtn");
+  if (openTfTabBtn) openTfTabBtn.addEventListener("click", () => switchWorkspaceTab("titlefixes"));
   document.getElementById("autoTransitBriefsBtn").addEventListener("click", async () => {
     await triggerTransitAutoBriefs();
     updateKpiBar();

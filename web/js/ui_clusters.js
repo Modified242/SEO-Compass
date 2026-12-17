@@ -12,20 +12,27 @@ import { escapeHtml, renderSparklineSvg, showToast } from "./utils.js";
 
 export function renderTitleFixesPanel() {
   const sec = document.getElementById("titleFixesSection");
+  const bannerTxt = document.getElementById("titleFixBannerText");
   const tbody = document.getElementById("titleFixesBody");
   const badge = document.getElementById("titleFixCountBadge");
-  if (!sec || !tbody) return;
+  if (!tbody) return;
 
   const fixes = state.titleFixes || [];
+  if (badge) badge.textContent = `${fixes.length} Quick Win${fixes.length === 1 ? "" : "s"}`;
+  if (sec) {
+    if (fixes.length > 0) {
+      sec.classList.remove("hidden");
+      if (bannerTxt) {
+        bannerTxt.textContent = `${fixes.length} existing page${fixes.length === 1 ? "" : "s"} missing high-value keyword words in <title> (top win: ${fixes[0].rel_path} +${(fixes[0].missing_title_words || []).join(", +")}).`;
+      }
+    } else {
+      sec.classList.add("hidden");
+    }
+  }
   if (!fixes.length) {
-    sec.classList.add("hidden");
-    tbody.innerHTML = "";
-    if (badge) badge.textContent = "0 Quick Wins";
+    tbody.innerHTML = `<tr><td colspan="5" class="empty-table-cell">Click <strong>🏷️ Title Fixes</strong> or run a search to scan your repo for missing high-value title words.</td></tr>`;
     return;
   }
-
-  sec.classList.remove("hidden");
-  if (badge) badge.textContent = `${fixes.length} Quick Win${fixes.length === 1 ? "" : "s"}`;
 
   tbody.innerHTML = fixes
     .slice(0, 20)

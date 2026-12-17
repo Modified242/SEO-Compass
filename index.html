@@ -336,6 +336,15 @@
     .row-queued td { background: rgba(245, 158, 11, 0.05); }
     .serp-link { color: var(--text-strong); text-decoration: none; }
     .serp-link:hover { color: var(--accent); text-decoration: underline; }
+    .xray-card { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; background: var(--bg-base); border: 1px solid var(--border-strong); border-radius: var(--radius-md); margin-bottom: 12px; }
+    .xray-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .xray-metrics { display: flex; flex-wrap: wrap; gap: 6px; }
+    .xray-signals { margin: 0; padding-left: 18px; font-size: 12px; color: var(--text-muted); display: flex; flex-direction: column; gap: 2px; }
+    .title-fix-callout { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 14px; background: var(--accent-soft-bg); border: 1px solid var(--accent-soft-border); border-radius: var(--radius-md); margin-bottom: 10px; }
+    .missing-word-chip { display: inline-block; padding: 2px 7px; border-radius: var(--radius-pill); font-size: 11px; font-weight: 700; background: var(--accent-soft-bg); color: var(--accent); border: 1px solid var(--accent-soft-border); margin-right: 4px; margin-top: 2px; }
+    .serp-row { padding: 10px 12px; background: var(--bg-base); border: 1px solid var(--border); border-radius: var(--radius-md); margin-bottom: 8px; }
+    .serp-title-wrap { margin-top: 4px; font-weight: 600; }
+    .serp-snippet { margin-top: 4px; font-size: 12px; color: var(--text-muted); }
 
     @media (max-width: 960px) {
       .kpi-grid { grid-template-columns: repeat(2, 1fr); }
@@ -418,6 +427,11 @@
         <span class="toggle-slider"></span>
         <span class="toggle-text">🛡️ Hide Covered</span>
       </label>
+      <label class="toggle-chip" title="Quarantine competitor brand-name searches (e.g. Labyrinthos, Cafe Astrology, Co-Star, Chani) from top picks and gap tables">
+        <input type="checkbox" id="toggleHideBrandNoise" checked>
+        <span class="toggle-slider"></span>
+        <span class="toggle-text">🔇 Hide Brand Noise</span>
+      </label>
       <input type="checkbox" id="toggleKanban" checked class="hidden">
     </div>
   </section>
@@ -481,6 +495,7 @@
         </label>
         <button id="runSearchBtn" class="btn btn-primary">🧭 Discover &amp; Scan</button>
         <button id="smartDiscoverBtn" class="btn btn-secondary">✨ Auto-Find Gaps</button>
+        <button id="scanTitleFixesBtn" class="btn btn-ghost" title="Find existing pages missing high-value words in their &lt;title&gt; tag ($0 Quick Wins)">🏷️ Title Fixes</button>
         <button id="quickCompScanBtn" class="btn btn-ghost" title="Crawl competitor XML sitemaps to uncover Content Gaps">🕵️ Competitor Spy</button>
         <button id="quickSiteAuditBtn" class="btn btn-ghost" title="Run Site Health Technical SEO Audit">🩺 Site Audit</button>
       </div>
@@ -496,10 +511,11 @@
       </div>
     </section>
 
-    <!-- Unified 6-Tab Workspace Switcher -->
+    <!-- Unified 7-Tab Workspace Switcher -->
     <div class="workspace-tabs-bar">
       <div class="workspace-tabs" role="tablist">
         <button class="tab-btn active" data-tab="clusters" id="tabBtnClusters">🧭 Smart Clusters (0)</button>
+        <button class="tab-btn" data-tab="titlefixes" id="tabBtnTitleFixes">🏷️ Title Fixes (0)</button>
         <button class="tab-btn" data-tab="trends" id="tabBtnTrends">📡 Multi-Channel Trends (0)</button>
         <button class="tab-btn" data-tab="competitors" id="tabBtnCompetitors">🕵️ Competitor Gap (0)</button>
         <button class="tab-btn" data-tab="hubs" id="tabBtnHubs">🧩 Hub Clusters (0)</button>
@@ -537,6 +553,16 @@
         <div id="keyword-list" class="kw-list"></div>
       </section>
 
+      <section id="titleFixBannerSection" class="panel hidden mb-sm">
+        <div class="flex-between">
+          <div>
+            <strong class="text-accent">🏷️ $0 Title-Fix Quick Wins Detected</strong>
+            <span class="muted-note" id="titleFixBannerText">Existing pages can capture missing search words with a 1-line &lt;title&gt; edit.</span>
+          </div>
+          <button id="openTitleFixesTabBtn" class="btn btn-secondary btn-xs">View Title Fixes →</button>
+        </div>
+      </section>
+
       <section id="resultsSection" class="panel">
         <div class="results-toolbar">
           <div class="telemetry-stats" id="telemetryStats">
@@ -571,6 +597,37 @@
             </thead>
             <tbody id="clustersTableBody">
               <tr><td colspan="6" class="empty-table-cell">Enter a seed keyword above and click <strong>🧭 Discover &amp; Scan</strong> to evaluate Google US, Pinterest US, Reddit US &amp; 12m Trends.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <!-- TAB 1B: $0 Title-Fix Quick Wins -->
+    <div id="tabPanel-titlefixes" class="tab-panel hidden">
+      <section class="panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">🏷️ $0 Title-Fix Quick Wins <span class="badge badge-amber" id="titleFixCountBadge">0 Quick Wins</span></h2>
+            <p class="panel-desc">Existing pages that already cover the topic but are missing high-value search words in their <code>&lt;title&gt;</code> tag — copy a surgical Antigravity prompt instead of writing a new article from scratch.</p>
+          </div>
+          <div class="flex-gap-sm">
+            <button id="rescanTitleFixesBtn" class="btn btn-primary btn-sm">↻ Rescan Repo Titles</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="clusters-table">
+            <thead>
+              <tr>
+                <th style="width: 72px;">Priority</th>
+                <th>Existing Page &amp; Current &lt;title&gt;</th>
+                <th style="width: 215px;">Missing Title Words</th>
+                <th>Proposed &lt;title&gt;</th>
+                <th style="width: 190px; text-align: right;">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="titleFixesBody">
+              <tr><td colspan="5" class="empty-table-cell">Click <strong>🏷️ Title Fixes</strong> or run a search to scan your pages for missing high-value title words.</td></tr>
             </tbody>
           </table>
         </div>
@@ -633,6 +690,7 @@
                 <option value="unique" selected>🟢 Unique Gaps Only</option>
                 <option value="queued">🟡 In Kanban</option>
                 <option value="duplicate">🔴 Already Covered</option>
+                <option value="brand_noise">🔇 Brand Noise (Quarantined)</option>
               </select>
               <button id="runCompetitorScanBtn" class="btn btn-primary btn-sm">🔍 Scan Competitor Sitemaps</button>
             </div>
@@ -778,11 +836,12 @@
         </div>
         <div id="briefContentWrap">
           <div class="brief-quick-bar">
-            <button id="copyPromptBtn" class="btn btn-primary btn-sm">⚡ Copy Antigravity Build Prompt</button>
+            <button id="copyPromptBtn" class="btn btn-primary btn-sm">⚡ Copy Antigravity Prompt</button>
             <button id="copyBriefBtn" class="btn btn-secondary btn-sm">📋 Copy Full Markdown Brief</button>
             <button id="downloadBriefBtn" class="btn btn-ghost btn-sm">⬇ Download .md</button>
             <button id="briefAddToKanbanBtn" class="btn btn-ghost btn-sm">📌 Save to Kanban (Planned)</button>
           </div>
+          <div id="briefXrayBanner" class="hidden"></div>
           <div class="brief-meta-cards" id="briefMetaCards"></div>
 
           <div id="briefArticleKwPanel" class="brief-kw-panel">
@@ -810,6 +869,17 @@
           <textarea id="briefMarkdownBox" class="code-box" rows="14" readonly></textarea>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Modal: Live SERP Weakness X-Ray (Beatable Score 0-100) -->
+  <div id="serpModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3 id="serpModalTitle">🔍 SERP Weakness X-Ray (Beatable Score 0–100)</h3>
+        <button class="modal-close" data-close="serpModal">&times;</button>
+      </div>
+      <div class="modal-body" id="serpModalBody"></div>
     </div>
   </div>
 
@@ -1044,6 +1114,9 @@
       repoDirHandle: null,
       repoSourceLabel: "Built-in Astro-Insight Manifest",
       clusters: [],
+      titleFixes: [],
+      serpCache: {},
+      hideBrandNoise: true,
       lastCorpusDocs: [],
       recommendations: null,
       lastTelemetry: null,
@@ -1075,9 +1148,9 @@
       en: {
         subtitle: "Multi-Channel Radar (Google • Pinterest • Reddit) • Competitor Spy • Site Health Audit • Briefs",
         kpi_total: "TOTAL ITEMS", kpi_unique: "UNIQUE GAPS", kpi_queued: "IN KANBAN", kpi_dups: "DUPLICATES / ISSUES", kpi_clusters: "HUB CLUSTERS",
-        tab_clusters: "🧭 Smart Clusters ({c})", tab_trends: "📡 Multi-Channel Trends ({c})", tab_comp: "🕵️ Competitor Gap ({c})",
+        tab_clusters: "🧭 Smart Clusters ({c})", tab_titlefixes: "🏷️ Title Fixes ({c})", tab_trends: "📡 Multi-Channel Trends ({c})", tab_comp: "🕵️ Competitor Gap ({c})",
         tab_hubs: "🧩 Hub Clusters ({c})", tab_kanban: "📋 Kanban & Queue ({c})", tab_audit: "🩺 Site Health Audit ({c})",
-        btn_discover: "🧭 Discover & Scan", btn_gaps: "✨ Auto-Find Gaps", btn_comp: "🕵️ Competitor Spy", btn_audit: "🩺 Site Audit",
+        btn_discover: "🧭 Discover & Scan", btn_gaps: "✨ Auto-Find Gaps", btn_titlefixes: "🏷️ Title Fixes", btn_comp: "🕵️ Competitor Spy", btn_audit: "🩺 Site Audit",
         btn_export: "💾 Export CSV", btn_sync_rel: "🔄 Sync Live Releases",
         st_new: "🟢 New Topic", st_queued: "🟡 In Progress", st_dup: "🔴 Exists ({s}%)", st_sim: "🟠 Similar ({s}%)",
         s_peak: "🔥 SEO Peak (in {d}d)", s_now: "⚡ Happening Now", s_early: "📈 Early Wave ({d}d)", s_active: "✨ Active Sign ({s})", s_transit: "📅 Transit Demand", s_evergreen: "🌲 Evergreen",
@@ -1086,9 +1159,9 @@
       uk: {
         subtitle: "Тренди US (Google • Pinterest • Reddit) • Шпигун конкурентів • SEO-Аудит • ТЗ",
         kpi_total: "УСЬОГО ПОЗИЦІЙ", kpi_unique: "УНІКАЛЬНІ (GAP)", kpi_queued: "У КАНБАНІ", kpi_dups: "ДУБЛІ / ПОМИЛКИ", kpi_clusters: "SEO ХАБ-КЛАСТЕРІВ",
-        tab_clusters: "🧭 Смарт-кластери ({c})", tab_trends: "📡 Тренди US ({c})", tab_comp: "🕵️ Конкуренти Gap ({c})",
+        tab_clusters: "🧭 Смарт-кластери ({c})", tab_titlefixes: "🏷️ Фікси Title ({c})", tab_trends: "📡 Тренди US ({c})", tab_comp: "🕵️ Конкуренти Gap ({c})",
         tab_hubs: "🧩 Хаб-кластери ({c})", tab_kanban: "📋 Канбан і Черга ({c})", tab_audit: "🩺 Аудит сайту ({c})",
-        btn_discover: "🧭 Сканувати тренди", btn_gaps: "✨ Знайти прогалини", btn_comp: "🕵️ Конкуренти", btn_audit: "🩺 Аудит сайту",
+        btn_discover: "🧭 Сканувати тренди", btn_gaps: "✨ Знайти прогалини", btn_titlefixes: "🏷️ Фікси Title", btn_comp: "🕵️ Конкуренти", btn_audit: "🩺 Аудит сайту",
         btn_export: "💾 Експорт CSV", btn_sync_rel: "🔄 Звірити релізи",
         st_new: "🟢 Нова тема", st_queued: "🟡 В роботі", st_dup: "🔴 Вже є ({s}%)", st_sim: "🟠 Схожа ({s}%)",
         s_peak: "🔥 Пік SEO (через {d} дн.)", s_now: "⚡ Подія зараз", s_early: "📈 Рання хвиля ({d} дн.)", s_active: "✨ Активний знак ({s})", s_transit: "📅 Транзитний попит", s_evergreen: "🌲 Evergreen",
@@ -1097,9 +1170,9 @@
       hu: {
         subtitle: "US Trendek (Google • Pinterest • Reddit) • Versenytárs Gap • Oldal SEO-Audit • Briefek",
         kpi_total: "ÖSSZES ELEM", kpi_unique: "EGYEDI RÉSEK", kpi_queued: "KANBANBAN", kpi_dups: "DUPLIKÁTUM / HIBA", kpi_clusters: "HUB KLASZTEREK",
-        tab_clusters: "🧭 Okos Klaszterek ({c})", tab_trends: "📡 US Trendek ({c})", tab_comp: "🕵️ Versenytárs Gap ({c})",
+        tab_clusters: "🧭 Okos Klaszterek ({c})", tab_titlefixes: "🏷️ Cím Javítások ({c})", tab_trends: "📡 US Trendek ({c})", tab_comp: "🕵️ Versenytárs Gap ({c})",
         tab_hubs: "🧩 Hub Klaszterek ({c})", tab_kanban: "📋 Kanban & Sor ({c})", tab_audit: "🩺 Oldal Audit ({c})",
-        btn_discover: "🧭 Trendek keresése", btn_gaps: "✨ Repó rések", btn_comp: "🕵️ Versenytársak", btn_audit: "🩺 Oldal Audit",
+        btn_discover: "🧭 Trendek keresése", btn_gaps: "✨ Repó rések", btn_titlefixes: "🏷️ Cím Javítások", btn_comp: "🕵️ Versenytársak", btn_audit: "🩺 Oldal Audit",
         btn_export: "💾 Export CSV", btn_sync_rel: "🔄 Élő cikkek szinkronja",
         st_new: "🟢 Új téma", st_queued: "🟡 Folyamatban", st_dup: "🔴 Már létezik ({s}%)", st_sim: "🟠 Hasonló ({s}%)",
         s_peak: "🔥 SEO csúcs ({d} nap múlva)", s_now: "⚡ Most zajlik", s_early: "📈 Korai hullám ({d} nap)", s_active: "✨ Aktív jegy ({s})", s_transit: "📅 Tranzit kereslet", s_evergreen: "🌲 Evergreen",
@@ -1268,18 +1341,514 @@
       const lowKw = kw.toLowerCase();
       const matchedWidgets = (profile.interactive_widgets || []).filter((w) => (w.trigger_terms || []).some((t) => lowKw.includes(t)));
       const uniquePillars = pillars.slice(0, 5);
+      const titleFix = detectTitleFixBrowser(kw, state.repoPages, profile.name || "Astro Insight");
 
       if (dupPage) {
-        return { status: "already_covered", badge: `Covered by ${dupPage.rel_path}`, fit_score: 8, ...candFp, pillar_links: uniquePillars, matched_widgets: matchedWidgets };
+        return { status: "already_covered", badge: `Covered by ${dupPage.rel_path}`, fit_score: 8, ...candFp, pillar_links: uniquePillars, matched_widgets: matchedWidgets, title_fix: titleFix };
       }
       if (dupKanban) {
-        return { status: "in_kanban", badge: `In Kanban (${dupKanban.status})`, fit_score: 15, ...candFp, pillar_links: uniquePillars, matched_widgets: matchedWidgets };
+        return { status: "in_kanban", badge: `In Kanban (${dupKanban.status})`, fit_score: 15, ...candFp, pillar_links: uniquePillars, matched_widgets: matchedWidgets, title_fix: titleFix };
       }
       if (uniquePillars.length || matchedWidgets.length) {
         const fitScore = Math.min(100, 70 + Math.min(18, uniquePillars.length * 6) + Math.min(12, matchedWidgets.length * 8));
-        return { status: "fresh_spinoff", badge: "Fresh Spin-Off Angle", fit_score: fitScore, ...candFp, pillar_links: uniquePillars, matched_widgets: matchedWidgets };
+        return { status: "fresh_spinoff", badge: "Fresh Spin-Off Angle", fit_score: fitScore, ...candFp, pillar_links: uniquePillars, matched_widgets: matchedWidgets, title_fix: titleFix };
       }
-      return { status: "new_topic", badge: "New Topic Cluster", fit_score: 65, ...candFp, pillar_links: [], matched_widgets: matchedWidgets };
+      return { status: "new_topic", badge: "New Topic Cluster", fit_score: 65, ...candFp, pillar_links: [], matched_widgets: matchedWidgets, title_fix: titleFix };
+    }
+
+    // =========================================================================
+    // 3B. $0 BRAND-NOISE QUARANTINE, TITLE-FIX DETECTOR & SERP X-RAY (0-100)
+    // =========================================================================
+
+    const TITLE_FIX_STOPWORDS = new Set([
+      "a","an","and","are","as","at","be","by","can","do","does","for","from","how","i","in","into","is","it","its",
+      "my","of","on","or","our","should","the","their","them","this","that","to","vs","what","when","where","which",
+      "who","why","with","you","your"
+    ]);
+    const SPINOFF_ANGLE_TOKENS = new Set([
+      "tarot","arcana","spread","spreads","compatibility","synastry","retrograde","eclipse","supermoon","lunation","numerology","horoscope"
+    ]);
+    const KNOWN_ASTRO_COMPETITOR_BRANDS = {
+      "labyrinthos": ["labyrinthos"],
+      "forever conscious": ["forever conscious", "foreverconscious"],
+      "astrostyle": ["astrostyle", "astro style"],
+      "cafe astrology": ["cafe astrology", "cafeastrology"],
+      "astro-seek": ["astro seek", "astroseek"],
+      "co-star": ["co star", "costar"],
+      "chani": ["chani", "chani nicholas"],
+      "biddy tarot": ["biddy tarot", "biddytarot"],
+      "astrosage": ["astrosage", "astro sage"],
+      "the pattern": ["the pattern", "thepattern"],
+      "astrology.com": ["astrology com", "astrologycom"],
+      "horoscope.com": ["horoscope com", "horoscopecom"],
+      "astrotheme": ["astrotheme", "astro theme"],
+      "trusted tarot": ["trusted tarot", "trustedtarot"],
+      "sanctuary": ["sanctuary world", "sanctuaryworld", "sanctuary astrology"],
+      "nebula": ["nebula app", "nebula horoscope", "asknebula"],
+      "alabe": ["alabe"],
+      "ganeshaspeaks": ["ganeshaspeaks", "ganesha speaks"],
+      "tarot.com": ["tarot com", "tarotcom"],
+      "astrolink": ["astrolink"]
+    };
+    const GENERIC_DOMAIN_STEMS = new Set([
+      "astrology","horoscope","horoscopes","tarot","zodiac","astro","blog","news","guide","daily",
+      "moon","star","stars","love","oracle","cosmic","insight","magic","mystic","spiritual","chart",
+      "site","web","home","app","shop","read","reading","readings"
+    ]);
+    const XRAY_UGC_DOMAINS = [
+      "reddit.com","quora.com","medium.com","substack.com","pinterest.com","tumblr.com","wordpress.com",
+      "blogspot.com","wixsite.com","youtube.com","youtu.be","tiktok.com","facebook.com","instagram.com",
+      "linkedin.com","threads.net","fandom.com","answers.com","forum"
+    ];
+    const XRAY_GIANT_DOMAINS = [
+      "nytimes.com","forbes.com","cosmopolitan.com","allure.com","today.com","people.com",
+      "horoscope.com","astrology.com","cafeastrology.com","astrostyle.com","astrosage.com","britannica.com"
+    ];
+
+    function buildCompetitorBrandStems(profile) {
+      const ownPhrases = new Set();
+      const ownDom = String(profile?.domain || "").toLowerCase();
+      try {
+        const host = new URL(ownDom.startsWith("http") ? ownDom : "https://" + ownDom).hostname.replace(/^www\./, "");
+        const parts = host.split(".").filter(Boolean);
+        const stem = parts.length >= 2 ? parts[parts.length - 2] : parts[0] || "";
+        if (stem) { ownPhrases.add(stem.replace(/[^a-z0-9]+/g, " ").trim()); ownPhrases.add(stem.replace(/[^a-z0-9]+/g, "")); }
+      } catch (_) {}
+      const ownName = String(profile?.name || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+      if (ownName) { ownPhrases.add(ownName); ownPhrases.add(ownName.replace(/\s+/g, "")); }
+
+      const patterns = {};
+      if (profile?.toggles?.astro_radar_enabled !== false) {
+        Object.entries(KNOWN_ASTRO_COMPETITOR_BRANDS).forEach(([lbl, arr]) => {
+          const clean = arr.filter((p) => !ownPhrases.has(p));
+          if (clean.length) patterns[lbl] = new Set(clean);
+        });
+      }
+      const compUrls = getCompetitorsForProfile();
+      compUrls.forEach((raw) => {
+        try {
+          const host = new URL(raw.startsWith("http") ? raw : "https://" + raw).hostname.replace(/^www\./, "").toLowerCase();
+          const parts = host.split(".").filter(Boolean);
+          const stem = parts.length >= 3 && ["co","com","org","net"].includes(parts[parts.length - 2]) ? parts[parts.length - 3] : (parts.length >= 2 ? parts[parts.length - 2] : parts[0]);
+          if (!stem || stem.length < 4) return;
+          const spaced = stem.replace(/[^a-z0-9]+/g, " ").trim();
+          const compact = stem.replace(/[^a-z0-9]+/g, "");
+          const hostSpaced = host.replace(/[^a-z0-9]+/g, " ").trim();
+          if (ownPhrases.has(spaced) || ownPhrases.has(compact)) return;
+          const set = (patterns[host] = patterns[host] || new Set());
+          if (hostSpaced && !ownPhrases.has(hostSpaced)) set.add(hostSpaced);
+          if (!GENERIC_DOMAIN_STEMS.has(spaced) && !GENERIC_DOMAIN_STEMS.has(compact)) {
+            set.add(spaced);
+            if (compact !== spaced) set.add(compact);
+          }
+        } catch (_) {}
+      });
+      return patterns;
+    }
+
+    function detectCompetitorBrandNoise(keyword, patterns) {
+      const norm = String(keyword || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+      if (!norm) return { is_brand_noise: false, matched_brand: "" };
+      for (const [label, phraseSet] of Object.entries(patterns || {})) {
+        for (const phrase of phraseSet) {
+          if (!phrase) continue;
+          const re = new RegExp(`\\b${phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`);
+          if (re.test(norm)) return { is_brand_noise: true, matched_brand: label };
+        }
+      }
+      return { is_brand_noise: false, matched_brand: "" };
+    }
+
+    function stemTitleToken(w) {
+      const low = String(w || "").toLowerCase().trim();
+      if (ZODIAC_SIGNS.includes(low) || PLANETS.includes(low) || low.length <= 3) return low;
+      if (low.length > 4 && low.endsWith("ies")) return low.slice(0, -3) + "y";
+      if (low.length > 4 && /(ches|shes|xes|zes)$/.test(low)) return low.slice(0, -2);
+      if (low.length > 4 && low.endsWith("s") && !/(ss|us|is|es)$/.test(low)) return low.slice(0, -1);
+      return low;
+    }
+
+    function stripBrandFromTitle(rawTitle, brandName) {
+      const title = String(rawTitle || "").replace(/\s+/g, " ").trim();
+      if (!title) return { core: "", suffix: "" };
+      const bEsc = (brandName || "Astro Insight").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const m = title.match(new RegExp(`(\\s*[\\|\\-–—]\\s*(?:${bEsc}|Astro\\s*Insight).*)$`, "i"));
+      if (m) return { core: title.slice(0, m.index).trim(), suffix: m[1] };
+      const p = title.match(/(\s*\|\s*[^|]{2,32})$/);
+      if (p) return { core: title.slice(0, p.index).trim(), suffix: p[1] };
+      return { core: title, suffix: "" };
+    }
+
+    function craftSuggestedTitleBrowser(existingTitle, missingWords, brandName, matchedWords) {
+      const { core: rawCore, suffix } = stripBrandFromTitle(existingTitle, brandName);
+      const core = rawCore || existingTitle.trim();
+      const brandTail = suffix || (brandName ? ` | ${brandName}` : "");
+      const formattedMissing = missingWords.map((w) => ["faq","ai","seo"].includes(w) ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+      const sep = (core.includes(":") || core.includes("&")) ? " — " : ": ";
+      const req = (matchedWords || []).map((w) => w.toLowerCase());
+      const preserves = (txt) => {
+        if (!req.length) return true;
+        const toks = new Set(txt.toLowerCase().match(/[a-z0-9]+/g) || []);
+        const stems = new Set(Array.from(toks).map(stemTitleToken));
+        return req.every((w) => toks.has(w) || stems.has(stemTitleToken(w)));
+      };
+
+      const cand = `${core}${sep}${formattedMissing}${brandTail}`.trim();
+      if (cand.length <= 65) return cand;
+      if (core.includes(":")) {
+        const [lead, rest] = core.split(/:(.+)/).map((s) => (s || "").trim());
+        const shortRest = rest.split("&")[0].trim();
+        if (shortRest && shortRest.toLowerCase() !== rest.toLowerCase()) {
+          const hybrid = `${lead}: ${shortRest} — ${formattedMissing}${brandTail}`.trim();
+          if (hybrid.length <= 68 && preserves(hybrid)) return hybrid;
+        }
+        const compact = `${lead}: ${formattedMissing}${brandTail}`.trim();
+        if (lead.length >= 14 && compact.length <= 65 && preserves(compact)) return compact;
+      }
+      const noBrand = `${core}${sep}${formattedMissing}`.trim();
+      if (noBrand.length <= 65) return noBrand;
+      const maxCore = Math.max(12, 65 - sep.length - formattedMissing.length);
+      const trimmed = core.slice(0, maxCore).replace(/\s+\S*$/, "").replace(/[\s,;:\-–—&]+$/, "") || core.slice(0, maxCore);
+      return `${trimmed}${sep}${formattedMissing}`.trim();
+    }
+
+    function buildTitleFixPromptBrowser(fix, brandName) {
+      const mStr = (fix.missing_title_words || []).map((w) => `"${w}"`).join(", ");
+      return [
+        `TASK: Surgical SEO Title Fix on Existing ${brandName || "Astro Insight"} Page (Do NOT rewrite the page or change URL/canonical)`,
+        `TARGET FILE: \`${fix.rel_path}\``,
+        `TARGET QUERY: "${fix.keyword}"`,
+        `MISSING TITLE WORD(S): ${mStr}`,
+        "",
+        "EXACT METADATA UPDATE:",
+        `- Current <title>: "${fix.existing_title}"`,
+        `- Updated <title> (${fix.suggested_title.length} chars): "${fix.suggested_title}"`,
+        "",
+        "EXECUTION STEPS:",
+        `1. Edit \`${fix.rel_path}\` to update \`<title>\`, \`og:title\`, \`twitter:title\`, and JSON-LD \`headline\` to naturally include ${mStr} (<= 65 chars).`,
+        `2. Weave ${mStr} naturally into \`<meta name="description">\`, \`<h1>\` (if natural), and the opening paragraph without keyword stuffing.`,
+        `3. Keep canonical URL, filename, existing internal links, consent script, and ${brandName || "Astro Insight"} styling 100% intact.`
+      ].join("\n");
+    }
+
+    function detectTitleFixBrowser(keyword, pages, brandName) {
+      const cleanKw = String(keyword || "").trim().toLowerCase().replace(/\s+/g, " ");
+      if (!cleanKw || !pages || !pages.length) return null;
+      const brandToks = new Set((String(brandName || "").toLowerCase().match(/[a-z0-9]+/g)) || []);
+      const kwTokens = [];
+      (cleanKw.match(/[a-z0-9]+/g) || []).forEach((t) => {
+        if (t.length >= 2 && !TITLE_FIX_STOPWORDS.has(t) && !brandToks.has(t) && !kwTokens.includes(t)) kwTokens.push(t);
+      });
+      if (kwTokens.length < 2) return null;
+
+      const candFp = computeAngleFingerprint(cleanKw);
+      const candCoreEnts = candFp.entities.filter((e) => ZODIAC_SIGNS.includes(e) || PLANETS.includes(e));
+      let best = null;
+
+      for (const page of pages) {
+        const rel = String(page.rel_path || "");
+        if (!rel || ["index.html","pages/articles.html","pages/games.html","pages/about.html"].includes(rel)) continue;
+        const existingTitle = String(page.title || "").trim();
+        if (!existingTitle) continue;
+        const pageTime = String(page.timeframe || "evergreen");
+        if (candFp.timeframe !== "evergreen" && pageTime !== "evergreen" && candFp.timeframe !== pageTime) continue;
+        const pageEnts = new Set(page.entities || []);
+        if (candCoreEnts.length && !candCoreEnts.every((e) => pageEnts.has(e))) continue;
+
+        const { core: cleanTitle } = stripBrandFromTitle(existingTitle, brandName);
+        const titleToks = new Set(cleanTitle.toLowerCase().match(/[a-z0-9]+/g) || []);
+        const titleStems = new Set(Array.from(titleToks).map(stemTitleToken));
+        const slugText = rel.split("/").pop().replace(/\.html$/i, "").replace(/[-_]+/g, " ");
+        const h2Text = (page.h2s || []).join(" ");
+        const scopeToks = new Set(`${slugText} ${cleanTitle} ${page.h1 || ""} ${h2Text}`.toLowerCase().match(/[a-z0-9]+/g) || []);
+        const scopeStems = new Set(Array.from(scopeToks).map(stemTitleToken));
+
+        const matchedInTitle = kwTokens.filter((t) => titleToks.has(t) || titleStems.has(stemTitleToken(t)));
+        const missingWords = kwTokens.filter((t) => !matchedInTitle.includes(t));
+        if (!missingWords.length || missingWords.length > 3 || !matchedInTitle.length) continue;
+
+        const matchedInScope = kwTokens.filter((t) => scopeToks.has(t) || scopeStems.has(stemTitleToken(t)));
+        const scopeRatio = matchedInScope.length / kwTokens.length;
+        const sameFp = page.fingerprint === candFp.fingerprint && !candFp.entities.includes("general");
+        const sameAngle = page.angle === candFp.angle;
+
+        if (!sameAngle && !sameFp) {
+          const uncoveredSpin = missingWords.filter((w) => SPINOFF_ANGLE_TOKENS.has(w) && !scopeToks.has(w) && !scopeStems.has(stemTitleToken(w)));
+          if (uncoveredSpin.length) continue;
+        }
+        const qualifies = sameFp || (sameAngle && (scopeRatio >= 0.5 || matchedInScope.length >= 2)) || (scopeRatio >= 0.65 && matchedInScope.length >= 2);
+        if (!qualifies) continue;
+
+        const missingInH2 = missingWords.filter((w) => scopeToks.has(w) || scopeStems.has(stemTitleToken(w)));
+        const rankScore = scopeRatio * 50 + (matchedInTitle.length / kwTokens.length) * 25 + (sameFp ? 18 : 0) + (sameAngle ? 12 : 0) + missingInH2.length * 8 - missingWords.length * 4;
+        const suggested = craftSuggestedTitleBrowser(existingTitle, missingWords, brandName, matchedInTitle);
+        const info = {
+          action_type: "title_fix",
+          keyword: cleanKw,
+          rel_path: rel,
+          url_path: page.url_path || "/" + rel,
+          existing_title: existingTitle,
+          missing_title_words: missingWords,
+          matched_title_words: matchedInTitle,
+          missing_covered_in_headings: missingInH2,
+          coverage_pct: Math.round(scopeRatio * 100),
+          suggested_title: suggested
+        };
+        info.title_fix_prompt = buildTitleFixPromptBrowser(info, brandName);
+        if (!best || rankScore > best.rankScore) best = { rankScore, info };
+      }
+      return best ? best.info : null;
+    }
+
+    function findTitleFixOpportunitiesBrowser(candidates, profile) {
+      const pages = state.repoPages || [];
+      if (!pages.length || !candidates.length) return [];
+      const brandPatterns = buildCompetitorBrandStems(profile);
+      const brandName = profile?.name || "Astro Insight";
+      const dedup = new Map();
+
+      candidates.forEach((entry) => {
+        const kw = typeof entry === "string" ? entry : (entry.primary_keyword || entry.keyword || entry.topic || "");
+        const baseScore = typeof entry === "object" ? Number(entry.opportunity_score || entry.score || entry.suggest_score || 72) : 72;
+        const source = typeof entry === "object" ? (entry.source_label || entry.source || "Scan") : "Seed";
+        if (!kw || detectCompetitorBrandNoise(kw, brandPatterns).is_brand_noise) return;
+        const fix = detectTitleFixBrowser(kw, pages, brandName);
+        if (!fix) return;
+        fix.priority_score = Math.round(Math.min(100, baseScore * 0.55 + fix.coverage_pct * 0.30 + fix.missing_covered_in_headings.length * 8 + (fix.missing_title_words.length === 1 ? 10 : 5)) * 10) / 10;
+        fix.source = source;
+        const key = `${fix.rel_path}::${fix.missing_title_words.slice().sort().join("+")}`;
+        const prev = dedup.get(key);
+        if (!prev || fix.priority_score > prev.priority_score) dedup.set(key, fix);
+      });
+
+      return Array.from(dedup.values())
+        .sort((a, b) => b.priority_score - a.priority_score || a.missing_title_words.length - b.missing_title_words.length)
+        .slice(0, 30);
+    }
+
+    function computeSerpXrayBrowser(keyword, results) {
+      const top10 = (results || []).slice(0, 10);
+      if (!top10.length) {
+        return { beatable_score: 0, beatable_label: "No SERP Data", analyzed_count: 0, ugc_count: 0, mega_authority_count: 0, indie_count: 0, weak_title_count: 0, stale_year_count: 0, signals: [] };
+      }
+      const rawToks = String(keyword || "").toLowerCase().match(/[a-z0-9]+/g) || [];
+      let kwToks = rawToks.filter((t) => t.length >= 3 && !TITLE_FIX_STOPWORDS.has(t));
+      if (!kwToks.length) kwToks = rawToks.filter((t) => t.length >= 2 && !TITLE_FIX_STOPWORDS.has(t));
+
+      let ugc = 0, giants = 0, weakTitles = 0, exactTitles = 0, staleYears = 0;
+      const staleRe = /\b(201[5-9]|202[0-4])\b/;
+      top10.forEach((r) => {
+        const dom = String(r.domain || "").toLowerCase();
+        const isUgc = XRAY_UGC_DOMAINS.some((u) => dom.includes(u));
+        const isGiant = !isUgc && XRAY_GIANT_DOMAINS.some((g) => dom.includes(g));
+        r.tier = isUgc ? "weak_spot_ugc" : (isGiant ? "authority_giant" : "niche_site");
+        if (isUgc) ugc++;
+        else if (isGiant) giants++;
+
+        const tToks = new Set(String(r.title || "").toLowerCase().match(/[a-z0-9]+/g) || []);
+        const tStems = new Set(Array.from(tToks).map((t) => t.length > 4 ? t.replace(/s$/, "") : t));
+        let isWeak = false, isExact = false;
+        if (kwToks.length) {
+          const matched = kwToks.filter((t) => tToks.has(t) || (t.length > 4 && tStems.has(t.replace(/s$/, "")))).length;
+          const ratio = matched / kwToks.length;
+          isWeak = ratio < 0.6;
+          isExact = ratio >= 0.99;
+        }
+        r.weak_title = isWeak;
+        if (isWeak) weakTitles++;
+        else if (isExact) exactTitles++;
+
+        const sm = `${r.title || ""} ${r.snippet || ""}`.match(staleRe);
+        r.stale_year = sm ? sm[1] : "";
+        if (sm) staleYears++;
+      });
+
+      const n = top10.length;
+      const indie = Math.max(0, n - ugc - giants);
+      let score = 50 + Math.min(36, ugc * 12) + Math.min(24, weakTitles * 6) + Math.min(15, staleYears * 5) + Math.min(12, Math.max(0, indie - 3) * 2.5) - Math.min(40, giants * 8) - Math.min(16, Math.max(0, exactTitles - 3) * 4);
+      score = Math.round(Math.max(0, Math.min(100, score)));
+      const label = score >= 75 ? "Very Beatable" : score >= 55 ? "Beatable" : score >= 35 ? "Moderate" : "Competitive";
+      const signals = [];
+      if (ugc > 0) signals.push(`${ugc} UGC/Forum/Social result${ugc > 1 ? "s" : ""} in Top ${n}`);
+      if (weakTitles > 0) signals.push(`${weakTitles}/${n} weak titles missing core query terms`);
+      if (staleYears > 0) signals.push(`${staleYears} outdated-year result${staleYears > 1 ? "s" : ""} (2015–2024)`);
+      signals.push(giants <= 2 ? `Low giant saturation (${giants} mega-site${giants === 1 ? "" : "s"}, ${indie} indie)` : `${giants} authority giants in Top ${n}`);
+      return { beatable_score: score, beatable_label: label, analyzed_count: n, ugc_count: ugc, mega_authority_count: giants, indie_count: indie, weak_title_count: weakTitles, stale_year_count: staleYears, signals };
+    }
+
+    async function openSerpXrayModal(primaryKw) {
+      const modal = document.getElementById("serpModal");
+      const body = document.getElementById("serpModalBody");
+      document.getElementById("serpModalTitle").textContent = `🔍 SERP Weakness X-Ray: "${primaryKw}"`;
+      body.innerHTML = `<p class="muted-note">Fetching free Top-10 SERP &amp; scoring UGC/Forums, Weak Titles, Stale Years, and Authority Giants...</p>`;
+      modal.classList.remove("hidden");
+
+      let serp = state.serpCache[primaryKw];
+      if (!serp) {
+        try {
+          const ddgUrl = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(primaryKw)}`;
+          const html = await fetchTextWithCorsFallback(ddgUrl);
+          const rows = [];
+          if (html && !html.includes("anomaly-modal") && !html.includes("bots use DuckDuckGo")) {
+            const doc = new DOMParser().parseFromString(html, "text/html");
+            doc.querySelectorAll("a.result__a").forEach((a) => {
+              let href = a.getAttribute("href") || "";
+              const m = href.match(/uddg=([^&]+)/);
+              if (m) href = decodeURIComponent(m[1]);
+              else if (href.startsWith("//")) href = "https:" + href;
+              if (!href || href.includes("ad_provider=") || href.includes("wikipedia.org") || href.includes(".edu")) return;
+              let domain = "";
+              try { domain = new URL(href).hostname.replace(/^www\./, ""); } catch (_) {}
+              const parent = a.closest(".result") || a.parentElement?.parentElement;
+              const snip = parent?.querySelector(".result__snippet")?.textContent?.trim() || "";
+              rows.push({ position: rows.length + 1, domain, title: a.textContent.trim(), url: href, snippet: snip });
+            });
+          }
+          const xray = computeSerpXrayBrowser(primaryKw, rows);
+          serp = { keyword: primaryKw, results: rows.slice(0, 15), serp_xray: xray, source_status: rows.length ? "live_ddg" : "cors_or_rate_limited" };
+          if (rows.length) state.serpCache[primaryKw] = serp;
+        } catch (_) {
+          serp = { keyword: primaryKw, results: [], serp_xray: computeSerpXrayBrowser(primaryKw, []), source_status: "offline" };
+        }
+      }
+
+      const x = serp.serp_xray || { analyzed_count: 0 };
+      const xCls = x.beatable_score >= 75 ? "badge-green" : x.beatable_score >= 55 ? "badge-cyan" : x.beatable_score >= 35 ? "badge-amber" : "badge-red";
+      const xrayHtml = x.analyzed_count > 0 ? `
+        <div class="xray-card">
+          <div class="xray-header">
+            <span class="badge ${xCls}">SERP Beatable Score: ${x.beatable_score}/100 · ${escapeHtml(x.beatable_label)}</span>
+            <div class="xray-metrics">
+              <span class="badge badge-green">UGC/Forums: ${x.ugc_count}</span>
+              <span class="badge badge-cyan">Weak Titles: ${x.weak_title_count}/${x.analyzed_count}</span>
+              <span class="badge badge-amber">Stale Years: ${x.stale_year_count}</span>
+              <span class="badge badge-muted">Giants: ${x.mega_authority_count}</span>
+            </div>
+          </div>
+          <ul class="xray-signals">${(x.signals || []).map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ul>
+        </div>
+      ` : `<div class="xray-card"><div class="muted-note">Browser CORS proxy was rate-limited by DuckDuckGo. For instant unrestricted Top-20 SERP X-Ray, run <code>python3 run.py</code> locally (100% free).</div></div>`;
+
+      const rowsHtml = (serp.results || []).map((r) => {
+        const tBadge = r.tier === "weak_spot_ugc" ? `<span class="badge badge-green">🟢 Weak Spot (UGC)</span>` : r.tier === "authority_giant" ? `<span class="badge badge-red">🏛️ Giant</span>` : `<span class="badge badge-cyan">📘 Indie Site</span>`;
+        const flags = [
+          r.weak_title ? `<span class="badge badge-amber">Weak Title</span>` : "",
+          r.stale_year ? `<span class="badge badge-muted">Stale ${escapeHtml(r.stale_year)}</span>` : ""
+        ].filter(Boolean).join(" ");
+        return `<div class="serp-row">
+          <div class="flex-between">
+            <div><strong>#${r.position}</strong> · <span class="text-cyan">${escapeHtml(r.domain)}</span></div>
+            <div class="flex-gap-sm">${flags}${tBadge}</div>
+          </div>
+          <div class="serp-title-wrap"><a href="${escapeHtml(r.url)}" target="_blank" rel="noopener" class="serp-link">${escapeHtml(r.title)} ↗</a></div>
+          ${r.snippet ? `<div class="serp-snippet">${escapeHtml(r.snippet)}</div>` : ""}
+        </div>`;
+      }).join("");
+
+      body.innerHTML = `
+        <div class="flex-between mb-sm">
+          <span class="badge badge-muted">Zero-Cost Free SERP X-Ray</span>
+          <button class="btn btn-primary btn-sm" id="serpToBriefBtn">📝 Open Brief (with X-Ray)</button>
+        </div>
+        ${xrayHtml}
+        ${rowsHtml}
+      `;
+      renderClustersTable();
+      document.getElementById("serpToBriefBtn")?.addEventListener("click", () => {
+        modal.classList.add("hidden");
+        openBriefModal(primaryKw);
+      });
+    }
+
+    function renderTitleFixesTab() {
+      const tbody = document.getElementById("titleFixesBody");
+      const badge = document.getElementById("titleFixCountBadge");
+      const bannerSec = document.getElementById("titleFixBannerSection");
+      const bannerTxt = document.getElementById("titleFixBannerText");
+      const fixes = state.titleFixes || [];
+
+      if (badge) badge.textContent = `${fixes.length} Quick Win${fixes.length === 1 ? "" : "s"}`;
+      if (bannerSec && bannerTxt) {
+        if (fixes.length > 0) {
+          bannerSec.classList.remove("hidden");
+          bannerTxt.textContent = `${fixes.length} existing page${fixes.length === 1 ? "" : "s"} missing high-value keyword words in <title> (top win: ${fixes[0].rel_path} +${fixes[0].missing_title_words.join(", +")}).`;
+        } else {
+          bannerSec.classList.add("hidden");
+        }
+      }
+      if (!tbody) return;
+      if (!fixes.length) {
+        tbody.innerHTML = `<tr><td colspan="5" class="empty-table-cell">No missing title words detected yet — run a keyword search or scan your local site folder via <strong>📂 Scan Folder</strong>.</td></tr>`;
+        return;
+      }
+
+      const slice = fixes.slice(0, 25);
+      tbody.innerHTML = slice.map((f, idx) => {
+        const sc = Math.round(f.priority_score || 72);
+        const sCls = sc >= 75 ? "score-high" : sc >= 55 ? "score-mid" : "score-low";
+        const chips = (f.missing_title_words || []).map((w) => `<span class="missing-word-chip">+${escapeHtml(w)}</span>`).join("");
+        return `<tr>
+          <td><div class="score-pill ${sCls}">${sc}</div></td>
+          <td><code>${escapeHtml(f.rel_path)}</code><div class="proof-note">Current: "${escapeHtml(f.existing_title)}"</div></td>
+          <td><div>${chips}</div><div class="proof-note">Query: "${escapeHtml(f.keyword)}"</div></td>
+          <td><div class="metric-text-sm"><strong>${escapeHtml(f.suggested_title)}</strong></div><div class="proof-note">${f.suggested_title.length} chars · ${f.coverage_pct}% topic match</div></td>
+          <td>
+            <div class="action-stack">
+              <button class="btn btn-primary btn-xs tf-copy" data-i="${idx}">⚡ Copy Prompt</button>
+              <button class="btn btn-ghost btn-xs tf-brief" data-i="${idx}">📝 Fix Brief</button>
+            </div>
+          </td>
+        </tr>`;
+      }).join("");
+
+      tbody.querySelectorAll(".tf-copy").forEach((b) => b.addEventListener("click", () => {
+        const fix = slice[Number(b.getAttribute("data-i"))];
+        if (!fix) return;
+        navigator.clipboard.writeText(fix.title_fix_prompt);
+        const orig = b.textContent;
+        b.textContent = "✓ Copied";
+        setTimeout(() => { b.textContent = orig; }, 1400);
+        showToast(`Copied surgical Title-Fix Prompt for ${fix.rel_path}!`);
+      }));
+      tbody.querySelectorAll(".tf-brief").forEach((b) => b.addEventListener("click", () => {
+        const fix = slice[Number(b.getAttribute("data-i"))];
+        if (!fix) return;
+        openBriefModalForTopicObj({
+          primary_keyword: fix.keyword,
+          score: fix.priority_score || 78,
+          source: fix.source || "Title Fix",
+          title_fix: fix,
+          action_type: "title_fix"
+        }, "title_fix");
+      }));
+    }
+
+    function runTitleFixScanBrowser(switchTab = true) {
+      const prof = state.activeProfile;
+      if (!prof) return;
+      const seedInput = (document.getElementById("seedInput")?.value || "").trim();
+      const baseAstroProbes = prof.id === "astro-insight" ? [
+        "sagittarius zodiac sign traits", "scorpio zodiac sign traits", "aries zodiac sign traits",
+        "sun moon rising big three meaning", "mercury retrograde 2026 dates",
+        "saturn return age meaning", "north south lunar nodes meaning", "3 card tarot spread love"
+      ] : [];
+      const candidates = [
+        ...state.clusters,
+        ...state.trendTopics.slice(0, 80),
+        ...(state.competitorItems || []).filter((r) => !r.is_brand_noise).slice(0, 60),
+        ...(seedInput ? seedInput.split(",").map((s) => s.trim()).filter(Boolean) : []),
+        ...(prof.seed_suggestions || []),
+        ...baseAstroProbes
+      ];
+      state.titleFixes = findTitleFixOpportunitiesBrowser(candidates, prof);
+      renderTitleFixesTab();
+      updateKpiBar();
+      if (switchTab) {
+        switchWorkspaceTab("titlefixes");
+        showToast(state.titleFixes.length
+          ? `Found ${state.titleFixes.length} $0 Title-Fix quick win(s) across ${state.repoPages.length} pages!`
+          : `Checked ${state.repoPages.length} pages — existing titles already match well.`);
+      }
     }
 
     // =========================================================================
@@ -1749,6 +2318,7 @@
         (buckets[fp.fingerprint] = buckets[fp.fingerprint] || []).push(enriched);
       });
 
+      const brandPatterns = buildCompetitorBrandStems(profile);
       const clusters = Object.entries(buckets).map(([ckey, members]) => {
         members.sort((a, b) => b.selection_score - a.selection_score || b.chrome_relevance - a.chrome_relevance);
         const primary = members[0];
@@ -1757,14 +2327,18 @@
         const repoFit = evaluateRepoFit(primary.keyword, profile);
         const attain = computeAttainability(primary.keyword, primary.intentInfo.intent);
         const imp = state.importedMetrics[primary.keyword] || {};
+        const brandCheck = detectCompetitorBrandNoise(primary.keyword, brandPatterns);
 
         const higherCnt = allRels.filter((v) => v > primary.chrome_relevance).length;
         const topPct = Math.min(99, Math.max(1, Math.round(((higherCnt + 1) / totalRaw) * 100)));
 
         const w = profile.scoring_weights || { demand: 0.4, attainability: 0.3, repo_fit: 0.3 };
         let opp = Math.round((primary.suggest_score * w.demand + attain * w.attainability + repoFit.fit_score * w.repo_fit) * 10) / 10;
-        if (repoFit.status === "already_covered") opp = Math.min(opp, 28);
-        if (repoFit.status === "in_kanban") opp = Math.min(opp, 35);
+        if (brandCheck.is_brand_noise) opp = Math.min(opp, 12);
+        else if (repoFit.status === "already_covered") opp = Math.min(opp, 28);
+        else if (repoFit.status === "in_kanban") opp = Math.min(opp, 35);
+        const titleFix = brandCheck.is_brand_noise ? null : (repoFit.title_fix || null);
+        const actionType = brandCheck.is_brand_noise ? "brand_noise" : (titleFix ? "title_fix" : (repoFit.status === "already_covered" || repoFit.status === "in_kanban" ? "covered" : "new_page"));
 
         return {
           cluster_key: ckey,
@@ -1787,6 +2361,10 @@
           fingerprint: repoFit.fingerprint,
           repo_status: repoFit.status,
           repo_badge: repoFit.badge,
+          action_type: actionType,
+          is_brand_noise: brandCheck.is_brand_noise,
+          matched_brand: brandCheck.matched_brand,
+          title_fix: titleFix,
           pillar_links: repoFit.pillar_links,
           matched_widgets: repoFit.matched_widgets,
           suggested_slug: buildSuggestedSlug(primary.keyword, repoFit.angle, profile),
@@ -1805,7 +2383,7 @@
 
       // Optional 12-month Wikimedia readership trend sparklines for top 6 clusters
       if (document.getElementById("toggleTrends").checked) {
-        const topForTrends = clusters.filter((c) => c.repo_status !== "already_covered").slice(0, 6);
+        const topForTrends = clusters.filter((c) => !c.is_brand_noise && c.repo_status !== "already_covered").slice(0, 6);
         const wikiTrends = await Promise.all(topForTrends.map((c) => fetchWikimedia12mSparkline(c.primary_keyword)));
         topForTrends.forEach((c, idx) => {
           const wt = wikiTrends[idx];
@@ -1817,9 +2395,10 @@
         });
       }
 
-      // Build Top 3 Picks & Sub-Topic Modifier Radar
-      const eligible = clusters.filter((c) => c.repo_status !== "already_covered" && c.repo_status !== "in_kanban");
-      const pool = eligible.length ? eligible : clusters;
+      // Build Top 3 Picks & Sub-Topic Modifier Radar (strictly excluding competitor brand noise)
+      const nonBrand = clusters.filter((c) => !c.is_brand_noise);
+      const eligible = nonBrand.filter((c) => c.repo_status !== "already_covered" && c.repo_status !== "in_kanban");
+      const pool = eligible.length ? eligible : (nonBrand.length ? nonBrand : clusters);
       const topPicks = pool.slice(0, 3).map((c, idx) => ({
         badge_title: idx === 0 ? "🥇 #1 Best Overall Keyword" : idx === 1 ? "⚡ Runner-Up Angle" : "🔥 High Demand Angle",
         primary_keyword: c.primary_keyword,
@@ -2031,16 +2610,22 @@
     // 8. BRIEF & VALIDATED JSON-LD GENERATOR
     // =========================================================================
 
-    function buildBriefObject(cluster, profile, ak) {
+    function buildBriefObject(cluster, profile, ak, briefMode = null) {
       const pk = cluster.primary_keyword;
       const brand = profile.name || "Astro Insight";
       const domain = (profile.domain || "https://astroinsight.space").replace(/\/$/, "");
       const slug = cluster.suggested_slug;
       const canonical = `${domain}/${slug}`;
+      const titleFix = cluster.title_fix || detectTitleFixBrowser(pk, state.repoPages, brand);
+      const actionType = briefMode || cluster.action_type || (titleFix ? "title_fix" : "new_page");
+      const cachedSerp = state.serpCache[pk] || null;
+      const serpXray = cachedSerp?.serp_xray && cachedSerp.serp_xray.analyzed_count > 0 ? cachedSerp.serp_xray : null;
       const titleBase = pk.replace(/\b\w/g, (c) => c.toUpperCase());
-      const seoTitle = `${titleBase}: Meaning, Insights & Guide | ${brand}`.length <= 62
-        ? `${titleBase}: Meaning, Insights & Guide | ${brand}`
-        : `${titleBase} | ${brand}`.slice(0, 62);
+      const seoTitle = (actionType === "title_fix" && titleFix?.suggested_title)
+        ? titleFix.suggested_title
+        : (`${titleBase}: Meaning, Insights & Guide | ${brand}`.length <= 62
+          ? `${titleBase}: Meaning, Insights & Guide | ${brand}`
+          : `${titleBase} | ${brand}`.slice(0, 62));
       const metaDesc = `Discover everything about ${pk}, including key meanings, practical takeaways, and interactive insights at ${brand}.`.slice(0, 156);
 
       const h2Sel = (ak?.groups?.h2 || []).filter((k) => k.selected !== false);
@@ -2088,21 +2673,65 @@
       const widgets = cluster.matched_widgets || [];
       const hubs = profile.central_hub_pages || ["pages/articles.html", "sitemap.xml"];
 
-      let kwPrompt = "";
-      if (h2Sel.length) kwPrompt += `Dedicate <h2> subtopic sections to these in-topic concepts: ${h2Sel.map((x) => x.keyword).join("; ")}. `;
-      if (semSel.length) kwPrompt += `Naturally weave these in-article semantic entities into the body copy (1–2x each, no stuffing): ${semSel.map((x) => x.keyword).join(", ")}. `;
-      if (faqSel.length) kwPrompt += `Answer these reader questions concisely (40–60 words) in an FAQPage section: ${faqSel.map((x) => x.keyword).join("; ")}. `;
-
-      const agyPrompt = `Create a new SEO-optimized article at \`${slug}\` for ${brand} targeting the primary keyword "${pk}". ${kwPrompt}Use title "${seoTitle}" and meta description "${metaDesc}". Include the validated Article + FAQPage JSON-LD schema, upward internal links to [${pillars.map((p) => p.rel_path).join(", ") || "index.html"}], and an interactive CTA linking to [${widgets.map((w) => `${w.name} (${w.url})`).join(", ") || "/"}]. Do NOT modify existing pillar articles; only register the new article card in ${hubs.join(", ")}.`;
+      let agyPrompt = "";
+      if (actionType === "title_fix" && titleFix) {
+        const mStr = (titleFix.missing_title_words || []).map((w) => `"${w}"`).join(", ");
+        agyPrompt = [
+          `TASK: Surgical SEO Title Fix on Existing ${brand} Page (Do NOT rewrite page or alter URL/canonical)`,
+          `TARGET FILE: \`${titleFix.rel_path}\``,
+          `TARGET QUERY: "${pk}"`,
+          `MISSING TITLE WORD(S): ${mStr}`,
+          "",
+          "EXACT METADATA UPDATE:",
+          `- Current <title>: "${titleFix.existing_title}"`,
+          `- Updated <title> (${seoTitle.length} chars): "${seoTitle}"`,
+          `- Updated <meta name="description"> (${metaDesc.length} chars): "${metaDesc}"`,
+          ...(serpXray ? [`- SERP Opportunity: Beatable ${serpXray.beatable_score}/100 (${serpXray.beatable_label}) — ${(serpXray.signals || []).join("; ")}`] : []),
+          "",
+          "EXECUTION STEPS:",
+          `1. Edit \`${titleFix.rel_path}\` to update \`<title>\`, \`og:title\`, \`twitter:title\`, and JSON-LD \`headline\` with the proposed title (<= 65 chars).`,
+          `2. Naturally weave ${mStr} into \`<meta name="description">\`, \`<h1>\` (if natural), and the opening intro without stuffing.`,
+          `3. Keep canonical URL, filename, existing internal links, consent script, and ${brand} visual design 100% intact.`
+        ].join("\n");
+      } else {
+        const kwLines = [];
+        if (h2Sel.length) kwLines.push(`- Dedicated <h2> subtopics: ${h2Sel.map((x) => x.keyword).join("; ")}`);
+        if (semSel.length) kwLines.push(`- Body semantic entities (1–2x naturally, zero stuffing): ${semSel.map((x) => x.keyword).join(", ")}`);
+        if (faqSel.length) kwLines.push(`- FAQPage questions (40–60 word answers): ${faqSel.map((x) => x.keyword).join("; ")}`);
+        agyPrompt = [
+          `TASK: Create a new SEO-optimized article for ${brand}`,
+          `TARGET FILE: \`${slug}\``,
+          `PRIMARY KEYWORD: "${pk}"`,
+          "",
+          "EXACT HEAD METADATA:",
+          `- <title> (${seoTitle.length} chars): "${seoTitle}"`,
+          `- <meta name="description"> (${metaDesc.length} chars): "${metaDesc}"`,
+          `- <h1>: "${titleBase}: Complete Guide & Insights"`,
+          `- JSON-LD Schema: Include validated Article${faqSel.length ? " + FAQPage" : ""} structured data.`,
+          ...(serpXray ? ["", `SERP WEAKNESS X-RAY (Beatable ${serpXray.beatable_score}/100 — ${serpXray.beatable_label}):`, ...(serpXray.signals || []).map((s) => `- ${s}`)] : []),
+          "",
+          "RECOMMENDED <h2> OUTLINE:",
+          ...h2Outline.map((h, i) => `${i + 1}. ${h}`),
+          ...(kwLines.length ? ["", "IN-ARTICLE KEYWORDS:", ...kwLines] : []),
+          "",
+          "INTERNAL LINKING & EDITORIAL GUARDRAILS:",
+          `- Upward internal links (inside the new article): [${pillars.map((p) => p.rel_path).join(", ") || "index.html"}]`,
+          `- Interactive CTA block: [${widgets.map((w) => `${w.name} (${w.url})`).join(", ") || "/"}]`,
+          `- Register new article ONLY in central index files: ${hubs.join(", ")}.`,
+          `- Pillar-Safe Rule: Do NOT modify existing finished pillar articles; match ${brand} styling and editorial voice.`
+        ].join("\n");
+      }
 
       const md = [
         `# SEO Content Brief: ${titleBase}`,
         "",
-        `- **Target File Path:** \`${slug}\``,
+        `- **Target File Path:** \`${actionType === "title_fix" && titleFix ? titleFix.rel_path : slug}\``,
         `- **Canonical URL:** \`${canonical}\``,
         `- **Primary Keyword:** \`${pk}\``,
         `- **<title> (${seoTitle.length} chars):** \`${seoTitle}\``,
         `- **<meta description> (${metaDesc.length} chars):** \`${metaDesc}\``,
+        ...(titleFix ? [`- **Title-Fix Quick Win (\`${titleFix.rel_path}\`):** Missing ${(titleFix.missing_title_words || []).map((w) => "`" + w + "`").join(", ")} in \`<title>\``] : []),
+        ...(serpXray ? [`- **SERP Weakness X-Ray:** **${serpXray.beatable_score}/100 (${serpXray.beatable_label})** — ${serpXray.ugc_count} UGC/Forums · ${serpXray.weak_title_count} Weak Titles · ${serpXray.stale_year_count} Stale Years · ${serpXray.mega_authority_count} Giants`] : []),
         "",
         "## 1. Recommended In-Article Keywords (Data-Backed)",
         ...(h2Sel.length ? ["", "### A. Subtopic `<h2>` Keywords", ...h2Sel.map((k) => `- **\`${k.keyword}\`** (Score ${k.topic_score}) — *${k.evidence}*`)] : []),
@@ -2123,13 +2752,13 @@
         JSON.stringify(jsonLd, null, 2),
         "```",
         "",
-        "## 5. Copy-Paste Antigravity Build Prompt",
+        "## 5. Copy-Paste Antigravity Prompt",
         "```text",
         agyPrompt,
         "```"
       ].join("\n");
 
-      return { seoTitle, metaDesc, agyPrompt, briefMarkdown: md, jsonLd };
+      return { seoTitle, metaDesc, agyPrompt, briefMarkdown: md, jsonLd, titleFix, serpXray, actionType };
     }
 
     // =========================================================================
@@ -2594,13 +3223,24 @@
           </div>
           <ul class="rec-evidence-list">${pick.evidence_points.map((pt) => `<li>${escapeHtml(pt)}</li>`).join("")}</ul>
           <div class="flex-gap-sm">
-            <button class="btn btn-primary btn-xs rec-brief-btn" data-kw="${escapeHtml(pick.primary_keyword)}">📝 Brief &amp; In-Article Keywords</button>
-            <button class="btn btn-ghost btn-xs rec-copy-btn" data-kw="${escapeHtml(pick.primary_keyword)}">📋 Copy</button>
+            <button class="btn btn-primary btn-xs rec-brief-btn" data-kw="${escapeHtml(pick.primary_keyword)}">📝 Brief &amp; Keywords</button>
+            <button class="btn btn-secondary btn-xs rec-prompt-btn" data-kw="${escapeHtml(pick.primary_keyword)}">⚡ Copy Prompt</button>
+            <button class="btn btn-ghost btn-xs rec-copy-btn" data-kw="${escapeHtml(pick.primary_keyword)}">📋 Copy KW</button>
           </div>
         </div>
       `).join("");
 
       grid.querySelectorAll(".rec-brief-btn").forEach((b) => b.addEventListener("click", () => openBriefModal(b.getAttribute("data-kw"))));
+      grid.querySelectorAll(".rec-prompt-btn").forEach((b) => b.addEventListener("click", () => {
+        const cl = state.clusters.find((x) => x.primary_keyword === b.getAttribute("data-kw"));
+        if (!cl) return;
+        const br = buildBriefObject(cl, state.activeProfile, state.articleKeywordsCache[cl.primary_keyword] || null);
+        navigator.clipboard.writeText(br.agyPrompt);
+        const orig = b.textContent;
+        b.textContent = "✓ Copied";
+        setTimeout(() => { b.textContent = orig; }, 1400);
+        showToast(`Copied Antigravity Prompt for "${cl.primary_keyword}"!`);
+      }));
       grid.querySelectorAll(".rec-copy-btn").forEach((b) => b.addEventListener("click", () => {
         navigator.clipboard.writeText(b.getAttribute("data-kw"));
         showToast("Copied keyword!");
@@ -2627,12 +3267,15 @@
     function renderClustersTable() {
       const tbody = document.getElementById("clustersTableBody");
       const hideCov = document.getElementById("toggleHideCovered").checked;
+      const hideBrand = document.getElementById("toggleHideBrandNoise")?.checked !== false;
       const qFilter = document.getElementById("tableFilterInput").value.trim().toLowerCase();
       const intFilter = document.getElementById("intentFilterSelect").value;
       const angFilter = document.getElementById("angleFilterSelect").value;
 
       let shielded = 0;
+      let brandQuarantined = 0;
       const filtered = state.clusters.filter((c) => {
+        if (hideBrand && c.is_brand_noise) { brandQuarantined++; return false; }
         if (hideCov && (c.repo_status === "already_covered" || c.repo_status === "in_kanban")) { shielded++; return false; }
         if (intFilter !== "all" && c.intent !== intFilter) return false;
         if (angFilter !== "all" && c.angle !== angFilter) return false;
@@ -2643,6 +3286,7 @@
       document.getElementById("telemetryStats").innerHTML = `
         <span class="badge badge-cyan">Showing ${filtered.length} / ${state.clusters.length} Clusters</span>
         ${shielded > 0 ? `<span class="badge badge-green">🛡️ ${shielded} Covered/Planned Shielded</span>` : ""}
+        ${brandQuarantined > 0 ? `<span class="badge badge-muted">🔇 ${brandQuarantined} Brand Noise Quarantined</span>` : ""}
         <span class="badge badge-muted">Mode: Serverless Live JSONP</span>
       `;
 
@@ -2657,8 +3301,14 @@
         const tCls = c.trend_direction === "rising" ? "badge-green" : c.trend_direction === "declining" ? "badge-amber" : "badge-muted";
         const qTags = c.question_keywords.slice(0, 2).map((q) => `<span class="variant-tag variant-question">❓ ${escapeHtml(q)}</span>`).join("");
         const sTags = c.supporting_keywords.slice(0, 3).map((s) => `<span class="variant-tag">${escapeHtml(s)}</span>`).join("");
+        const cachedXray = state.serpCache[c.primary_keyword]?.serp_xray;
+        const xrayBadge = cachedXray && cachedXray.analyzed_count > 0
+          ? `<div class="mt-xs"><span class="badge ${cachedXray.beatable_score >= 75 ? "badge-green" : cachedXray.beatable_score >= 55 ? "badge-cyan" : cachedXray.beatable_score >= 35 ? "badge-amber" : "badge-red"}">Beatable ${cachedXray.beatable_score}/100 · ${escapeHtml(cachedXray.beatable_label)}</span></div>`
+          : "";
+        const brandBadge = c.is_brand_noise ? `<div class="mt-xs"><span class="badge badge-red">Brand Noise (${escapeHtml(c.matched_brand || "rival")})</span></div>` : "";
+        const fixBadge = c.title_fix?.missing_title_words?.length ? `<div class="mt-xs"><span class="badge badge-amber" title="Edit ${escapeHtml(c.title_fix.rel_path)}">Title Fix: +${escapeHtml(c.title_fix.missing_title_words.join(", +"))}</span></div>` : "";
 
-        return `<tr>
+        return `<tr class="${c.is_brand_noise ? "row-dimmed" : ""}">
           <td><div class="score-pill ${sCls}">${Math.round(c.opportunity_score)}</div></td>
           <td>
             <div class="primary-kw">🎯 ${escapeHtml(c.primary_keyword)}</div>
@@ -2681,12 +3331,17 @@
           </td>
           <td>
             <span class="badge ${rCls}">${escapeHtml(c.repo_badge)}</span>
+            ${brandBadge}
+            ${fixBadge}
+            ${xrayBadge}
             ${c.pillar_links.length ? `<div class="pillar-links-mini">↗ ${c.pillar_links.map((p) => `<code>${escapeHtml(p.rel_path.split("/").pop())}</code>`).join(", ")}</div>` : ""}
             ${c.matched_widgets.length ? `<div class="pillar-links-mini text-accent">⚡ CTA: ${c.matched_widgets.map((w) => escapeHtml(w.url)).join(", ")}</div>` : ""}
           </td>
           <td>
             <div class="action-stack">
-              <button class="btn btn-primary btn-xs act-brief" data-kw="${escapeHtml(c.primary_keyword)}">📝 Brief &amp; Keywords</button>
+              <button class="btn btn-primary btn-xs act-brief" data-kw="${escapeHtml(c.primary_keyword)}">📝 Brief</button>
+              <button class="btn btn-secondary btn-xs act-serp" data-kw="${escapeHtml(c.primary_keyword)}" title="Run free 0-100 SERP Weakness X-Ray">🔍 SERP X-Ray</button>
+              ${c.title_fix?.title_fix_prompt ? `<button class="btn btn-secondary btn-xs act-fix" data-kw="${escapeHtml(c.primary_keyword)}">⚡ Fix Prompt</button>` : ""}
               <button class="btn btn-ghost btn-xs act-kb" data-kw="${escapeHtml(c.primary_keyword)}">📌 + Kanban</button>
             </div>
           </td>
@@ -2694,6 +3349,14 @@
       }).join("");
 
       tbody.querySelectorAll(".act-brief").forEach((b) => b.addEventListener("click", () => openBriefModal(b.getAttribute("data-kw"))));
+      tbody.querySelectorAll(".act-serp").forEach((b) => b.addEventListener("click", () => openSerpXrayModal(b.getAttribute("data-kw"))));
+      tbody.querySelectorAll(".act-fix").forEach((b) => b.addEventListener("click", () => {
+        const cl = state.clusters.find((x) => x.primary_keyword === b.getAttribute("data-kw"));
+        if (cl?.title_fix?.title_fix_prompt) {
+          navigator.clipboard.writeText(cl.title_fix.title_fix_prompt);
+          showToast(`Copied Title-Fix Prompt for ${cl.title_fix.rel_path}!`);
+        }
+      }));
       tbody.querySelectorAll(".act-kb").forEach((b) => b.addEventListener("click", () => {
         const cl = state.clusters.find((x) => x.primary_keyword === b.getAttribute("data-kw"));
         if (cl) saveToKanban(cl, "planned");
@@ -2739,7 +3402,11 @@
         }
 
         const events = computeUpcomingCelestialEvents(60);
-        const fusedTrends = mergeMultiChannelTopicsBrowser(googleKeywords, pinItems, redItems, events);
+        const brandPatterns = buildCompetitorBrandStems(state.activeProfile);
+        const fusedTrends = mergeMultiChannelTopicsBrowser(googleKeywords, pinItems, redItems, events).map((rec) => {
+          const bc = detectCompetitorBrandNoise(rec.topic, brandPatterns);
+          return { ...rec, is_brand_noise: bc.is_brand_noise, matched_brand: bc.matched_brand, score: bc.is_brand_noise ? Math.min(rec.score, 15) : rec.score };
+        });
         state.trendTopics = fusedTrends;
 
         const res = await clusterAndScoreBrowser(fusedTrends, seeds, state.activeProfile);
@@ -2749,7 +3416,8 @@
           return { ...c, trend_tag: seas.tag, source_label: matchFused?.source || "Google US" };
         });
         state.recommendations = res.recommendations;
-        state.hubClusters = buildHubClustersBrowser([...state.trendTopics, ...state.competitorItems]);
+        state.titleFixes = findTitleFixOpportunitiesBrowser([...state.clusters, ...fusedTrends], state.activeProfile);
+        state.hubClusters = buildHubClustersBrowser([...state.trendTopics.filter((t) => !t.is_brand_noise), ...state.competitorItems.filter((c) => !c.is_brand_noise)]);
 
         const corpusDocs = state.clusters.slice(0, 20).map((c) =>
           [c.primary_keyword, ...(c.supporting_keywords || []), ...(c.question_keywords || [])].join(" ")
@@ -2764,11 +3432,13 @@
         angSel.innerHTML = `<option value="all">All Angles (${state.clusters.length})</option>` + angles.map((a) => `<option value="${escapeHtml(a)}">${escapeHtml(a.replace(/_/g, " "))}</option>`).join("");
 
         renderRecommendationsPanel();
+        renderTitleFixesTab();
         renderClustersTable();
         renderTrendsTab();
         renderHubClustersTab();
         updateKpiBar();
-        showToast(`Evaluated ${fusedTrends.length} multi-channel topics → ${state.clusters.length} clusters & ${state.hubClusters.length} hubs!`);
+        const tfMsg = state.titleFixes.length ? ` · ${state.titleFixes.length} Title Fix(es)` : "";
+        showToast(`Evaluated ${fusedTrends.length} multi-channel topics → ${state.clusters.length} clusters & ${state.hubClusters.length} hubs${tfMsg}!`);
       } finally {
         btn.disabled = false;
         btn.textContent = tr("btn_discover");
@@ -2781,7 +3451,7 @@
 
     function switchWorkspaceTab(tabName) {
       state.activeTab = tabName;
-      ["clusters","trends","competitors","hubs","kanban","audit"].forEach((t) => {
+      ["clusters","titlefixes","trends","competitors","hubs","kanban","audit"].forEach((t) => {
         const el = document.getElementById(`tabPanel-${t}`);
         if (el) el.classList.toggle("hidden", t !== tabName);
       });
@@ -2794,7 +3464,7 @@
     function updateKpiBar() {
       const pid = state.activeProfile?.id || "astro-insight";
       const kbItems = state.kanbanByProfile[pid] || [];
-      const uniqueGaps = (state.competitorItems || []).filter((r) => r.status_code === "unique").length;
+      const uniqueGaps = (state.competitorItems || []).filter((r) => r.status_code === "unique" && !r.is_brand_noise).length;
       const auditIssues = (state.auditReport?.rows || []).filter((r) => r.sev_code === "crit" || r.sev_code === "warn").length;
 
       const setT = (id, key, c) => {
@@ -2802,6 +3472,7 @@
         if (el) el.textContent = String(tr(key)).replace("{c}", String(c));
       };
       setT("tabBtnClusters", "tab_clusters", state.clusters.length);
+      setT("tabBtnTitleFixes", "tab_titlefixes", (state.titleFixes || []).length);
       setT("tabBtnTrends", "tab_trends", state.trendTopics.length);
       setT("tabBtnCompetitors", "tab_comp", uniqueGaps);
       setT("tabBtnHubs", "tab_hubs", state.hubClusters.length);
@@ -2809,12 +3480,17 @@
       setT("tabBtnAudit", "tab_audit", auditIssues);
 
       let total = 0, unique = 0, dups = 0;
-      if (state.activeTab === "audit") {
+      if (state.activeTab === "titlefixes") {
+        total = (state.titleFixes || []).length;
+        unique = total;
+        dups = 0;
+      } else if (state.activeTab === "audit") {
         const rows = state.auditReport?.rows || [];
         total = rows.length; unique = rows.filter((r) => r.sev_code === "ok").length; dups = auditIssues;
       } else if (state.activeTab === "competitors") {
-        total = state.competitorItems.length; unique = uniqueGaps;
-        dups = state.competitorItems.filter((r) => r.status_code === "duplicate" || r.status_code === "similar").length;
+        const rows = (state.competitorItems || []).filter((r) => !r.is_brand_noise);
+        total = rows.length; unique = uniqueGaps;
+        dups = rows.filter((r) => r.status_code === "duplicate" || r.status_code === "similar").length;
       } else if (state.activeTab === "hubs") {
         total = state.hubClusters.length;
         unique = state.hubClusters.reduce((a, h) => a + h.unique_count, 0);
@@ -2824,13 +3500,15 @@
         const pub = kbItems.filter((i) => i.status === "published").length;
         unique = total - pub; dups = pub;
       } else if (state.activeTab === "trends") {
-        total = state.trendTopics.length;
-        unique = state.trendTopics.filter((r) => r.status_code === "unique").length;
-        dups = state.trendTopics.filter((r) => r.status_code === "duplicate" || r.status_code === "similar").length;
+        const rows = (state.trendTopics || []).filter((r) => !r.is_brand_noise);
+        total = rows.length;
+        unique = rows.filter((r) => r.status_code === "unique").length;
+        dups = rows.filter((r) => r.status_code === "duplicate" || r.status_code === "similar").length;
       } else {
-        total = state.clusters.length;
-        unique = state.clusters.filter((c) => c.repo_status !== "already_covered" && c.repo_status !== "in_kanban").length;
-        dups = state.clusters.filter((c) => c.repo_status === "already_covered").length;
+        const rows = (state.clusters || []).filter((c) => !c.is_brand_noise);
+        total = rows.length;
+        unique = rows.filter((c) => c.repo_status !== "already_covered" && c.repo_status !== "in_kanban").length;
+        dups = rows.filter((c) => c.repo_status === "already_covered").length;
       }
 
       document.getElementById("kpiTotalVal").textContent = String(total);
@@ -2854,6 +3532,7 @@
       setTxt("kpiClustersLabel", "kpi_clusters");
       setTxt("runSearchBtn", "btn_discover");
       setTxt("smartDiscoverBtn", "btn_gaps");
+      setTxt("scanTitleFixesBtn", "btn_titlefixes");
       setTxt("quickCompScanBtn", "btn_comp");
       setTxt("quickSiteAuditBtn", "btn_audit");
       setTxt("exportCurrentCsvBtn", "btn_export");
@@ -2879,7 +3558,7 @@
       return `<span class="badge badge-green">${escapeHtml(lbl)}</span>`;
     }
 
-    function openBriefModalForTopicObj(rec) {
+    function openBriefModalForTopicObj(rec, briefMode = null) {
       const pk = String(rec.primary_keyword || rec.topic || "").trim().toLowerCase();
       if (!pk) return;
       let cl = state.clusters.find((c) => c.primary_keyword === pk);
@@ -2894,12 +3573,16 @@
           intent: rec.intent || "Informational",
           pillar_links: fit.pillar_links,
           matched_widgets: fit.matched_widgets,
+          title_fix: rec.title_fix || fit.title_fix || null,
+          action_type: rec.action_type || (rec.title_fix ? "title_fix" : "new_page"),
           supporting_keywords: [],
           question_keywords: []
         };
         state.clusters.unshift(cl);
+      } else if (rec.title_fix && !cl.title_fix) {
+        cl.title_fix = rec.title_fix;
       }
-      openBriefModal(pk);
+      openBriefModal(pk, null, briefMode);
     }
 
     function addTopicObjToKanban(rec) {
@@ -2937,7 +3620,9 @@
       const rows = state.trendTopics || [];
       const idx = Number(document.getElementById("trendsPresetFilter")?.value || 0);
       const q = (document.getElementById("trendsSearchInput")?.value || "").trim().toLowerCase();
+      const hideBrand = document.getElementById("toggleHideBrandNoise")?.checked !== false;
       return rows.filter((r) => {
+        if (hideBrand && r.is_brand_noise) return false;
         if (q && !`${r.topic} ${r.source} ${r.intent} ${r.trend_tag || ""}`.toLowerCase().includes(q)) return false;
         if (idx === 1) return r.status_code === "unique";
         if (idx === 2) return r.status_code === "queued";
@@ -3106,15 +3791,17 @@
 
             const sim = checkFuzzySiteSimilarity(topic);
             const seas = evaluateSeasonalityBrowser(topic, events);
+            const bc = detectCompetitorBrandNoise(topic, buildCompetitorBrandStems(state.activeProfile));
             let sc = 72;
             if (lastmod >= "2026-01-01") sc += 12;
             else if (lastmod >= "2025-06-01") sc += 6;
             if (topic.split(" ").length >= 4) sc += 5;
             sc = Math.min(100, sc + seas.bonus);
+            if (bc.is_brand_noise) sc = Math.min(sc, 15);
             items.push({
               topic, keyword: topic, source: `Competitor: ${domain}`, score: sc,
               intent: classifyMarketIntentBrowser(topic), lastmod: lastmod || "unknown",
-              competitor_url: pageUrl, trend_tag: seas.tag, ...sim
+              competitor_url: pageUrl, trend_tag: seas.tag, is_brand_noise: bc.is_brand_noise, matched_brand: bc.matched_brand, ...sim
             });
           }
         }
@@ -3135,7 +3822,10 @@
 
     function getFilteredCompetitorItems() {
       const st = document.getElementById("compStatusFilter")?.value || "all";
+      const hideBrand = document.getElementById("toggleHideBrandNoise")?.checked !== false;
       return (state.competitorItems || []).filter((r) => {
+        if (st === "brand_noise") return !!r.is_brand_noise;
+        if (hideBrand && r.is_brand_noise) return false;
         if (st === "unique") return r.status_code === "unique";
         if (st === "queued") return r.status_code === "queued";
         if (st === "duplicate") return r.status_code === "duplicate" || r.status_code === "similar";
@@ -3148,8 +3838,9 @@
       const badge = document.getElementById("compGapCountBadge");
       if (!tbody) return;
       const list = getFilteredCompetitorItems();
-      const totalGaps = (state.competitorItems || []).filter((r) => r.status_code === "unique").length;
-      if (badge) badge.textContent = `${totalGaps} Unique Gaps (${state.competitorItems.length} total)`;
+      const totalGaps = (state.competitorItems || []).filter((r) => r.status_code === "unique" && !r.is_brand_noise).length;
+      const bCnt = (state.competitorItems || []).filter((r) => r.is_brand_noise).length;
+      if (badge) badge.textContent = `${totalGaps} Unique Gaps (${state.competitorItems.length} total${bCnt ? `, ${bCnt} brand noise` : ""})`;
       if (!list.length) {
         tbody.innerHTML = `<tr><td colspan="7" class="empty-table-cell">Click <strong>🔍 Scan Competitor Sitemaps</strong> above to uncover missing topics.</td></tr>`;
         return;
@@ -3158,11 +3849,12 @@
       tbody.innerHTML = slice.map((r, i) => {
         const sc = Math.round(r.score || 0);
         const sCls = sc >= 80 ? "score-high" : sc >= 60 ? "score-mid" : "score-low";
-        return `<tr class="${r.status_code === "duplicate" ? "row-dimmed" : ""}">
+        const brandPill = r.is_brand_noise ? ` <span class="badge badge-red">Brand Noise (${escapeHtml(r.matched_brand || "rival")})</span>` : "";
+        return `<tr class="${r.status_code === "duplicate" || r.is_brand_noise ? "row-dimmed" : ""}">
           <td><div class="score-pill ${sCls}">${sc}</div></td>
           <td>${statusBadgeHtml(r)}</td>
           <td><span class="badge badge-muted">${escapeHtml(r.trend_tag || "🌲 Evergreen")}</span></td>
-          <td><div class="primary-kw"><a href="${escapeHtml(r.competitor_url || "#")}" target="_blank" rel="noopener" class="serp-link">${escapeHtml(r.topic)} ↗</a></div>${r.matched_article && r.matched_article !== "—" ? `<div class="proof-note">Overlap: ${escapeHtml(r.matched_article)}</div>` : ""}</td>
+          <td><div class="primary-kw"><a href="${escapeHtml(r.competitor_url || "#")}" target="_blank" rel="noopener" class="serp-link">${escapeHtml(r.topic)} ↗</a>${brandPill}</div>${r.matched_article && r.matched_article !== "—" ? `<div class="proof-note">Overlap: ${escapeHtml(r.matched_article)}</div>` : ""}</td>
           <td><div><strong>${escapeHtml(r.source)}</strong></div><div class="proof-note">Updated: ${escapeHtml(r.lastmod)}</div></td>
           <td><span class="badge badge-purple">${escapeHtml(r.intent)}</span></td>
           <td><div class="action-stack"><button class="btn btn-primary btn-xs cp-br" data-i="${i}">📝 Brief</button><button class="btn btn-ghost btn-xs cp-kb" data-i="${i}">📌 + Kanban</button></div></td>
@@ -3432,7 +4124,7 @@
       showToast(`Exported ${rows.length} rows to Excel CSV!`);
     }
 
-    async function openBriefModal(primaryKw, existingAk = null) {
+    async function openBriefModal(primaryKw, existingAk = null, briefMode = null) {
       const cluster = state.clusters.find((c) => c.primary_keyword === primaryKw);
       if (!cluster) return;
       state.activeBriefCluster = cluster;
@@ -3450,8 +4142,50 @@
         banner.classList.add("hidden");
       }
 
-      const brief = buildBriefObject(cluster, state.activeProfile, ak);
+      const brief = buildBriefObject(cluster, state.activeProfile, ak, briefMode);
       state.activeBriefData = brief;
+
+      const xrayBanner = document.getElementById("briefXrayBanner");
+      if (xrayBanner) {
+        const blocks = [];
+        if (brief.titleFix) {
+          const tf = brief.titleFix;
+          const mChips = (tf.missing_title_words || []).map((w) => `<span class="missing-word-chip">+${escapeHtml(w)}</span>`).join("");
+          const isFix = brief.actionType === "title_fix";
+          blocks.push(`<div class="title-fix-callout">
+            <div>
+              <strong>Title-Fix Quick Win:</strong> Existing page <code>${escapeHtml(tf.rel_path)}</code> is missing ${mChips} in <code>&lt;title&gt;</code>
+              <div class="proof-note">Current: "${escapeHtml(tf.existing_title)}" → Suggested: "${escapeHtml(tf.suggested_title)}"</div>
+            </div>
+            <button class="btn btn-secondary btn-xs" id="briefToggleFixModeBtn" data-mode="${isFix ? "new_page" : "title_fix"}">${isFix ? "Switch to New Article Prompt" : "Use Surgical Title-Fix Prompt"}</button>
+          </div>`);
+        }
+        if (brief.serpXray && brief.serpXray.analyzed_count > 0) {
+          const x = brief.serpXray;
+          const xCls = x.beatable_score >= 75 ? "badge-green" : x.beatable_score >= 55 ? "badge-cyan" : x.beatable_score >= 35 ? "badge-amber" : "badge-red";
+          blocks.push(`<div class="xray-card">
+            <div class="xray-header">
+              <span class="badge ${xCls}">SERP Beatable Score: ${x.beatable_score}/100 · ${escapeHtml(x.beatable_label)}</span>
+              <div class="xray-metrics">
+                <span class="badge badge-green">UGC/Forums: ${x.ugc_count}</span>
+                <span class="badge badge-cyan">Weak Titles: ${x.weak_title_count}/${x.analyzed_count}</span>
+                <span class="badge badge-amber">Stale Years: ${x.stale_year_count}</span>
+                <span class="badge badge-muted">Giants: ${x.mega_authority_count}</span>
+              </div>
+            </div>
+          </div>`);
+        }
+        if (blocks.length) {
+          xrayBanner.innerHTML = blocks.join("");
+          xrayBanner.classList.remove("hidden");
+          document.getElementById("briefToggleFixModeBtn")?.addEventListener("click", (ev) => {
+            openBriefModal(primaryKw, ak, ev.target.getAttribute("data-mode"));
+          });
+        } else {
+          xrayBanner.innerHTML = "";
+          xrayBanner.classList.add("hidden");
+        }
+      }
 
       document.getElementById("briefMetaCards").innerHTML = `
         <div class="meta-preview-box">
@@ -3537,6 +4271,7 @@
       renderHubClustersTab();
       renderAuditTab();
       renderKanban();
+      runTitleFixScanBrowser(false);
       updateKpiBar();
     }
 
@@ -3555,6 +4290,15 @@
         switchWorkspaceTab(b.getAttribute("data-tab"));
       }));
       document.getElementById("exportCurrentCsvBtn").addEventListener("click", exportCurrentTabCsvBrowser);
+      document.getElementById("scanTitleFixesBtn")?.addEventListener("click", () => runTitleFixScanBrowser(true));
+      document.getElementById("rescanTitleFixesBtn")?.addEventListener("click", () => runTitleFixScanBrowser(true));
+      document.getElementById("openTitleFixesTabBtn")?.addEventListener("click", () => switchWorkspaceTab("titlefixes"));
+      document.getElementById("toggleHideBrandNoise")?.addEventListener("change", (e) => {
+        state.hideBrandNoise = e.target.checked;
+        renderClustersTable();
+        renderTrendsTab();
+        renderCompetitorsTab();
+      });
       document.getElementById("quickCompScanBtn").addEventListener("click", runCompetitorSitemapScanBrowser);
       document.getElementById("quickSiteAuditBtn").addEventListener("click", runBrowserSiteHealthAudit);
       document.getElementById("addCompetitorBtn").addEventListener("click", addCompetitorFromInput);
@@ -3745,7 +4489,14 @@
       document.getElementById("intentFilterSelect").addEventListener("change", renderClustersTable);
       document.getElementById("angleFilterSelect").addEventListener("change", renderClustersTable);
 
-      document.getElementById("copyPromptBtn").addEventListener("click", () => { navigator.clipboard.writeText(document.getElementById("briefPromptBox").value); showToast("Copied Antigravity Prompt!"); });
+      document.getElementById("copyPromptBtn").addEventListener("click", () => {
+        const btn = document.getElementById("copyPromptBtn");
+        navigator.clipboard.writeText(document.getElementById("briefPromptBox").value);
+        const orig = btn.textContent;
+        btn.textContent = "✓ Copied Prompt";
+        setTimeout(() => { btn.textContent = orig; }, 1500);
+        showToast("Copied Antigravity Prompt!");
+      });
       document.getElementById("copyBriefBtn").addEventListener("click", () => { navigator.clipboard.writeText(document.getElementById("briefMarkdownBox").value); showToast("Copied Markdown Brief!"); });
       document.getElementById("downloadBriefBtn").addEventListener("click", () => {
         if (state.activeBriefData && state.activeBriefCluster) {

@@ -246,6 +246,17 @@ class CompassAppContext:
                     candidates.append(item)
             for seed in (profile.get("seed_suggestions") or []):
                 candidates.append({"keyword": str(seed), "score": 72.0, "source": "Profile Seed"})
+            if pid == "astro-insight" and len(candidates) < 12:
+                for probe in (
+                    "sagittarius zodiac sign traits",
+                    "scorpio zodiac sign traits",
+                    "aries zodiac sign traits",
+                    "sun moon rising big three meaning",
+                    "mercury retrograde 2026 dates",
+                    "saturn return age meaning",
+                    "north south lunar nodes meaning",
+                ):
+                    candidates.append({"keyword": probe, "score": 74.0, "source": "Built-in Audit"})
 
         fixes = find_title_fix_opportunities(
             candidates,
