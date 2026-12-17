@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from seo_compass.astro_radar import evaluate_seasonality, get_upcoming_celestial_events
+from seo_compass.brief_generator import generate_content_brief
 from seo_compass.competitor_gap import (
     normalize_sitemap_url,
     parse_sitemap_xml_text,
@@ -19,7 +20,17 @@ from seo_compass.db import CompassDB
 from seo_compass.desktop_app import DesktopController
 from seo_compass.hub_clusters import build_hub_clusters, generate_hub_cluster_brief
 from seo_compass.i18n import get_translations, normalize_lang, t
-from seo_compass.profiles import ProfileManager
+from seo_compass.profiles import DEFAULT_ASTRO_PROFILE, ProfileManager
+from seo_compass.repo_scanner import (
+    build_competitor_brand_stems,
+    detect_competitor_brand_noise,
+    detect_title_fix,
+    find_title_fix_opportunities,
+    is_competitor_brand_query,
+    scan_repository,
+)
+from seo_compass.scorer import cluster_and_score_keywords
+from seo_compass.serp_peek import compute_serp_xray, inspect_serp_top10
 from seo_compass.server import CompassAppContext, create_handler
 from seo_compass.site_audit import analyze_audited_pages, parse_page_audit_signals
 from seo_compass.site_monitor import (
@@ -354,10 +365,282 @@ class TestUnifiedSEOCompassV3(unittest.TestCase):
             brief_md = ctrl.format_inspector_brief("trends", sample_topics[0], run_live_serp=False)
             self.assertIn("SEO Content Brief", brief_md)
             self.assertIn("JSON-LD", brief_md)
+            self.assertTrue(len(ctrl.last_antigravity_prompt) > 40)
 
             action2 = ctrl.toggle_kanban_topic(sample_topics[0])
             self.assertEqual(action2, "removed")
             self.assertEqual(len(ctx.db.list_kanban("astro-insight")), 0)
+
+    def test_title_fix_detector_and_api_endpoint(self) -> None:
+        class _DummySocket:
+            def __init__(self, raw_request: bytes) -> None:
+                self._in = io.BytesIO(raw_request)
+                self.out = io.BytesIO()
+
+            def makefile(self, mode: str, *args: object, **kwargs: object) -> io.BytesIO:
+                return self._in if "r" in mode else self.out
+
+            def sendall(self, data: bytes) -> None:
+                self.out.write(data)
+
+            def close(self) -> None:
+                pass
+
+        class _DummyServer:
+            server_name = "localhost"
+            server_port = 8765
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "site"
+            (repo / "articles" / "transits").mkdir(parents=True)
+            (repo / "articles" / "zodiac").mkdir(parents=True)
+            (repo / "articles" / "transits" / "mercury-retrograde-2026.html").write_text(
+                "<html><head><title>Mercury Retrograde 2026 Guide | Astro Insight</title></head>"
+                "<body><h1>Mercury Retrograde 2026</h1>"
+                "<h2>Shadow Period Dates &amp; Survival Checklist</h2></body></html>",
+                encoding="utf-8",
+            )
+            (repo / "articles" / "zodiac" / "sagittarius.html").write_text(
+                "<html><head><title>Sagittarius – Freedom &amp; Truth | Astro Insight</title></head>"
+                "<body><h1>Sagittarius</h1><h2>Core Personality Traits</h2></body></html>",
+                encoding="utf-8",
+            )
+
+            scan = scan_repository(str(repo))
+            self.assertEqual(scan["page_count"], 2)
+
+            # Missing 1 word ('dates') already present in H2 -> high-confidence Title Fix
+            fix = detect_title_fix("mercury retrograde 2026 dates", scan["pages"], brand_name="Astro Insight")
+            self.assertIsNotNone(fix)
+            assert fix is not None
+            self.assertEqual(fix["rel_path"], "articles/transits/mercury-retrograde-2026.html")
+            self.assertEqual(fix["missing_title_words"], ["dates"])
+            self.assertIn("Dates", fix["suggested_title"])
+            self.assertIn("dates", fix["missing_covered_in_headings"])
+            self.assertIn("TITLE FIX QUICK WIN", fix["title_fix_prompt"])
+
+            # Already in <title> -> None
+            self.assertIsNone(
+                detect_title_fix("mercury retrograde 2026 guide", scan["pages"], brand_name="Astro Insight")
+            )
+
+            # Distinct spin-off angle (tarot) on core traits page -> None (should be a new page)
+            self.assertIsNone(
+                detect_title_fix("sagittarius tarot card", scan["pages"], brand_name="Astro Insight")
+            )
+
+            # Batch finder filters competitor brand noise automatically
+            batch = find_title_fix_opportunities(
+                [
+                    "mercury retrograde 2026 dates",
+                    "mercury retrograde 2026 survival checklist",
+                    "cafe astrology mercury retrograde 2026 dates",
+                ],
+                scan,
+                profile=DEFAULT_ASTRO_PROFILE,
+            )
+            self.assertGreaterEqual(len(batch), 2)
+            self.assertTrue(all("cafe astrology" not in b["keyword"] for b in batch))
+
+            # Verify POST /api/title-fixes HTTP endpoint
+            root = Path(__file__).resolve().parent.parent
+            ctx = CompassAppContext(root_dir=root, data_dir=Path(tmp) / "data")
+            ctx.profiles = ProfileManager(Path(tmp) / "profiles")
+            prof = dict(DEFAULT_ASTRO_PROFILE)
+            prof["repo_path"] = str(repo)
+            ctx.profiles.save_profile(prof)
+            handler_cls = create_handler(ctx)
+
+            payload = json.dumps(
+                {
+                    "profile_id": "astro-insight",
+                    "keywords": ["mercury retrograde 2026 dates", "sagittarius traits"],
+                }
+            )
+            raw_req = (
+                "POST /api/title-fixes HTTP/1.1\r\n"
+                "Host: localhost\r\n"
+                "Content-Type: application/json\r\n"
+                f"Content-Length: {len(payload.encode('utf-8'))}\r\n\r\n"
+                f"{payload}"
+            )
+            sock = _DummySocket(raw_req.encode("utf-8"))
+            handler_cls(sock, ("127.0.0.1", 55558), _DummyServer())
+            resp_text = sock.out.getvalue().decode("utf-8", errors="replace")
+            head, _, body = resp_text.partition("\r\n\r\n")
+            self.assertEqual(int(head.splitlines()[0].split()[1]), 200)
+            data = json.loads(body)
+            self.assertGreaterEqual(data["count"], 2)
+            self.assertEqual(data["title_fixes"][0]["action_type"], "title_fix")
+
+    def test_competitor_brand_noise_quarantine(self) -> None:
+        patterns = build_competitor_brand_stems(
+            competitor_urls=[
+                "https://labyrinthos.co/sitemap.xml",
+                "https://cafeastrology.com/sitemap.xml",
+                "https://astrology.com/sitemap.xml",
+            ],
+            own_domain="https://astroinsight.space",
+            own_brand_name="Astro Insight",
+            include_astro_defaults=True,
+        )
+        # Positive catches
+        self.assertTrue(is_competitor_brand_query("cafe astrology birth chart", patterns))
+        self.assertTrue(is_competitor_brand_query("co-star compatibility score", patterns))
+        self.assertTrue(is_competitor_brand_query("labyrinthos tarot app review", patterns))
+        self.assertTrue(is_competitor_brand_query("chani weekly horoscope", patterns))
+        self.assertTrue(is_competitor_brand_query("astrology.com daily scorpio", patterns))
+        # Negative guards (own brand, partial word boundary, generic niche term)
+        self.assertFalse(is_competitor_brand_query("astro insight daily horoscope", patterns))
+        self.assertFalse(is_competitor_brand_query("mechanical planetary chart", patterns))
+        self.assertFalse(is_competitor_brand_query("astrology birth chart meaning", patterns))
+
+        # Scorer quarantines competitor brand queries out of Top Picks and caps score <= 12
+        with tempfile.TemporaryDirectory() as tmp:
+            db = CompassDB(Path(tmp) / "brand.db")
+            raw_kws = [
+                {"keyword": "cafe astrology synastry report", "suggest_score": 95.0, "chrome_relevance": 1200, "best_rank": 1, "hit_count": 3},
+                {"keyword": "venus in scorpio synastry meaning", "suggest_score": 80.0, "chrome_relevance": 900, "best_rank": 1, "hit_count": 2},
+            ]
+            scored = cluster_and_score_keywords(
+                raw_keywords=raw_kws,
+                profile=DEFAULT_ASTRO_PROFILE,
+                repo_scan={"accessible": False, "pages": [], "fingerprints": {}},
+                kanban_items=[],
+                db=db,
+                run_trends=False,
+            )
+            self.assertEqual(scored["brand_noise_count"], 1)
+            by_kw = {c["primary_keyword"]: c for c in scored["clusters"]}
+            self.assertTrue(by_kw["cafe astrology synastry report"]["is_brand_noise"])
+            self.assertLessEqual(by_kw["cafe astrology synastry report"]["opportunity_score"], 12.0)
+            top_pick_kws = [p["primary_keyword"] for p in scored["recommendations"]["top_picks"]]
+            self.assertNotIn("cafe astrology synastry report", top_pick_kws)
+            self.assertIn("venus in scorpio synastry meaning", top_pick_kws)
+
+        # Competitor sitemap spy tags competitor-brand slugs
+        comp_rows = score_competitor_entries(
+            domain="labyrinthos.co",
+            raw_entries=[
+                ("https://labyrinthos.co/blog/labyrinthos-tarot-app-update", "2026-09-01"),
+                ("https://labyrinthos.co/blog/sagittarius-moon-love-traits", "2026-09-01"),
+            ],
+            site_articles=[],
+            kanban_items=[],
+            upcoming_events=[],
+        )
+        comp_map = {r["topic"]: r for r in comp_rows}
+        self.assertTrue(comp_map["labyrinthos tarot app update"]["is_brand_noise"])
+        self.assertFalse(comp_map["sagittarius moon love traits"]["is_brand_noise"])
+
+    def test_serp_weakness_xray_beatable_score(self) -> None:
+        soft_results = [
+            {"position": 1, "domain": "reddit.com", "title": "Anyone else feel weird during transit? (2022)", "url": "https://reddit.com/r/astrology/1", "snippet": "Discussion from 2022", "tier": "weak_spot_ugc"},
+            {"position": 2, "domain": "quora.com", "title": "What happens in love?", "url": "https://quora.com/1", "snippet": "Old answer 2021", "tier": "weak_spot_ugc"},
+            {"position": 3, "domain": "youtube.com", "title": "Quick cosmic update", "url": "https://youtube.com/watch?v=1", "snippet": "", "tier": "weak_spot_ugc"},
+            {"position": 4, "domain": "indieastro.org", "title": "Zodiac Guide 2023", "url": "https://indieastro.org/1", "snippet": "", "tier": "niche_site"},
+            {"position": 5, "domain": "moonnotes.blog", "title": "Venus in Scorpio Rituals", "url": "https://moonnotes.blog/1", "snippet": "", "tier": "niche_site"},
+        ]
+        soft_xray = compute_serp_xray("venus in scorpio synastry obsession", soft_results)
+        self.assertGreaterEqual(soft_xray["beatable_score"], 75)
+        self.assertEqual(soft_xray["beatable_label"], "Very Beatable")
+        self.assertEqual(soft_xray["ugc_count"], 3)
+        self.assertGreaterEqual(soft_xray["weak_title_count"], 4)
+        self.assertEqual(soft_xray["stale_year_count"], 3)
+        self.assertTrue(soft_results[0]["weak_title"])
+        self.assertEqual(soft_results[0]["stale_year"], "2022")
+
+        hard_results = [
+            {"position": i + 1, "domain": dom, "title": "Daily Horoscope Today Forecast", "url": f"https://{dom}/horoscope", "snippet": "2026 forecast", "tier": "authority_giant"}
+            for i, dom in enumerate([
+                "horoscope.com", "astrology.com", "cafeastrology.com",
+                "cosmopolitan.com", "allure.com", "forbes.com", "people.com",
+            ])
+        ]
+        hard_xray = compute_serp_xray("daily horoscope today", hard_results)
+        self.assertLess(hard_xray["beatable_score"], 35)
+        self.assertEqual(hard_xray["beatable_label"], "Competitive")
+        self.assertEqual(hard_xray["mega_authority_count"], 7)
+
+        # Backfills serp_xray on legacy cached entries
+        with tempfile.TemporaryDirectory() as tmp:
+            db = CompassDB(Path(tmp) / "xray.db")
+            db.set_cache(
+                "serp:v3:0:venus in scorpio synastry obsession",
+                "serp",
+                {
+                    "keyword": "venus in scorpio synastry obsession",
+                    "source_status": "live",
+                    "openness_level": "high",
+                    "openness_label": "High Openness",
+                    "weak_spot_count": 3,
+                    "niche_count": 2,
+                    "giant_count": 0,
+                    "results": soft_results,
+                },
+                ttl_seconds=3600,
+            )
+            cached = inspect_serp_top10("venus in scorpio synastry obsession", db, fetch_headings=False)
+            self.assertIn("serp_xray", cached)
+            self.assertGreaterEqual(cached["serp_xray"]["beatable_score"], 75)
+
+    def test_antigravity_prompt_new_page_and_title_fix_handoff(self) -> None:
+        serp_stub = {
+            "serp_xray": {
+                "beatable_score": 84,
+                "beatable_label": "Very Beatable",
+                "beatable_tier": "very_beatable",
+                "analyzed_count": 10,
+                "ugc_count": 3,
+                "weak_title_count": 6,
+                "stale_year_count": 2,
+                "mega_authority_count": 1,
+                "signals": ["3 UGC/Forum/Social results in Top 10", "6/10 weak titles missing core query terms"],
+            },
+            "results": [],
+        }
+        new_brief = generate_content_brief(
+            cluster={
+                "primary_keyword": "sagittarius tarot card",
+                "angle": "tarot",
+                "suggested_slug": "articles/tarot/sagittarius-tarot-card.html",
+                "pillar_links": [{"rel_path": "articles/zodiac/sagittarius.html", "title": "Sagittarius"}],
+                "matched_widgets": [{"name": "The Arcana Spread", "url": "/#tarot", "cta_copy": "Pull a 3-card spread."}],
+            },
+            profile=DEFAULT_ASTRO_PROFILE,
+            serp_data=serp_stub,
+            use_llm_cascade=False,
+        )
+        prompt = new_brief["antigravity_prompt"]
+        self.assertIn("TASK: Create a new SEO-optimized article", prompt)
+        self.assertIn("articles/tarot/sagittarius-tarot-card.html", prompt)
+        self.assertIn("Beatable 84/100", prompt)
+        self.assertIn("articles/zodiac/sagittarius.html", prompt)
+        self.assertIn("Pillar-Safe Rule", prompt)
+        self.assertIn("SERP Weakness X-Ray", new_brief["brief_markdown"])
+
+        tf_brief = generate_content_brief(
+            cluster={
+                "primary_keyword": "mercury retrograde 2026 dates",
+                "angle": "retrograde_transit",
+                "action_type": "title_fix",
+                "title_fix": {
+                    "action_type": "title_fix",
+                    "rel_path": "articles/transits/mercury-retrograde-2026.html",
+                    "existing_title": "Mercury Retrograde 2026 Guide | Astro Insight",
+                    "suggested_title": "Mercury Retrograde 2026 Guide: Dates | Astro Insight",
+                    "missing_title_words": ["dates"],
+                },
+            },
+            profile=DEFAULT_ASTRO_PROFILE,
+            serp_data=serp_stub,
+            use_llm_cascade=False,
+            brief_mode="title_fix",
+        )
+        self.assertEqual(tf_brief["action_type"], "title_fix")
+        self.assertIn("Surgical SEO Title Fix", tf_brief["antigravity_prompt"])
+        self.assertIn("articles/transits/mercury-retrograde-2026.html", tf_brief["antigravity_prompt"])
+        self.assertIn('"dates"', tf_brief["antigravity_prompt"])
 
 
 if __name__ == "__main__":

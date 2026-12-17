@@ -11,6 +11,7 @@ Architecture:
 from __future__ import annotations
 
 import asyncio
+import re
 import urllib.parse
 from html.parser import HTMLParser
 from typing import Any
@@ -29,7 +30,25 @@ FORUM_AND_UGC_DOMAINS = {
     "wordpress.com",
     "blogspot.com",
     "wixsite.com",
+    "youtube.com",
+    "youtu.be",
+    "tiktok.com",
+    "facebook.com",
+    "instagram.com",
+    "linkedin.com",
+    "threads.net",
+    "fandom.com",
+    "answers.com",
     "forum",
+}
+
+STALE_YEAR_RE = re.compile(r"\b(201[5-9]|202[0-4])\b")
+
+_XRAY_STOPWORDS = {
+    "a", "an", "and", "are", "as", "at", "be", "by", "can", "do", "does", "for",
+    "from", "how", "i", "in", "into", "is", "it", "its", "my", "of", "on", "or",
+    "our", "should", "the", "their", "this", "that", "to", "vs", "what", "when",
+    "where", "which", "who", "why", "with", "you", "your",
 }
 
 MEGA_AUTHORITY_DOMAINS = {
@@ -314,6 +333,8 @@ async def inspect_serp_top10_async(
     cached = db.get_cache(cache_key)
     if isinstance(cached, dict):
         cached["source_status"] = "cached"
+        if "serp_xray" not in cached:
+            cached["serp_xray"] = compute_serp_xray(clean_kw, cached.get("results") or [])
         return cached
 
     concurrency = get_env_int("SEO_COMPASS_HTTP_CONCURRENCY", 8)
@@ -326,6 +347,8 @@ async def inspect_serp_top10_async(
                 stale = db.get_cache(cache_key, allow_stale=True)
                 if isinstance(stale, dict):
                     stale["source_status"] = "stale_cache"
+                    if "serp_xray" not in stale:
+                        stale["serp_xray"] = compute_serp_xray(clean_kw, stale.get("results") or [])
                     return stale
                 return {
                     "keyword": clean_kw,
@@ -335,6 +358,7 @@ async def inspect_serp_top10_async(
                     "weak_spot_count": 0,
                     "niche_count": 0,
                     "giant_count": 0,
+                    "serp_xray": compute_serp_xray(clean_kw, []),
                     "results": [],
                 }
 
@@ -386,6 +410,8 @@ async def inspect_serp_top10_async(
         stale = db.get_cache(cache_key, allow_stale=True)
         if isinstance(stale, dict):
             stale["source_status"] = "stale_cache"
+            if "serp_xray" not in stale:
+                stale["serp_xray"] = compute_serp_xray(clean_kw, stale.get("results") or [])
             return stale
         return {
             "keyword": clean_kw,
@@ -396,6 +422,7 @@ async def inspect_serp_top10_async(
             "weak_spot_count": 0,
             "niche_count": 0,
             "giant_count": 0,
+            "serp_xray": compute_serp_xray(clean_kw, []),
             "results": [],
         }
 
@@ -411,6 +438,8 @@ async def inspect_serp_top10_async(
         openness_level = "medium"
         openness_label = f"Moderate SERP ({niche_count} Indie, {weak_spots} UGC, {giants} Giants)"
 
+    serp_xray = compute_serp_xray(clean_kw, top_rows)
+
     payload: dict[str, Any] = {
         "keyword": clean_kw,
         "source_status": provider_status,
@@ -419,6 +448,7 @@ async def inspect_serp_top10_async(
         "weak_spot_count": weak_spots,
         "niche_count": niche_count,
         "giant_count": giants,
+        "serp_xray": serp_xray,
         "results": top_rows,
     }
     if top_rows:
@@ -497,4 +527,134 @@ def calculate_serp_keyword_density(keyword: str, serp_results: list) -> dict:
         "title_matches": title_matches,
         "snippet_matches": snippet_matches,
         "high_competition": density_score > 15
+    }
+
+
+def compute_serp_xray(keyword: str, results: list[dict[str, Any]]) -> dict[str, Any]:
+    """Free $0 SERP Weakness X-Ray computing a 0–100 `beatable_score` over Top 10 results.
+
+    Detects:
+    - Forum / UGC / Social weak spots (Reddit, Quora, Pinterest, YouTube, TikTok, Medium, etc.)
+    - Weak competitor `<title>` tags missing >= 40% of the query's core content words
+    - Stale-year competitor titles/snippets (`2015–2024`)
+    - Mega-authority publisher saturation vs indie/niche openness
+    """
+    top10 = [r for r in (results or []) if isinstance(r, dict)][:10]
+    if not top10:
+        return {
+            "beatable_score": 0,
+            "beatable_label": "No SERP Data",
+            "beatable_tier": "unknown",
+            "analyzed_count": 0,
+            "ugc_count": 0,
+            "mega_authority_count": 0,
+            "indie_count": 0,
+            "weak_title_count": 0,
+            "exact_title_count": 0,
+            "stale_year_count": 0,
+            "signals": [],
+        }
+
+    raw_tokens = re.findall(r"[a-z0-9]+", str(keyword or "").lower())
+    kw_tokens = [t for t in raw_tokens if len(t) >= 3 and t not in _XRAY_STOPWORDS]
+    if not kw_tokens:
+        kw_tokens = [t for t in raw_tokens if len(t) >= 2 and t not in _XRAY_STOPWORDS]
+
+    ugc_count = 0
+    mega_count = 0
+    weak_title_count = 0
+    exact_title_count = 0
+    stale_year_count = 0
+
+    for row in top10:
+        domain = str(row.get("domain") or _extract_domain(str(row.get("url") or ""))).lower()
+        title = str(row.get("title") or "")
+        snippet = str(row.get("snippet") or "")
+
+        is_ugc = (row.get("tier") == "weak_spot_ugc") or any(f in domain for f in FORUM_AND_UGC_DOMAINS)
+        is_giant = (not is_ugc) and (
+            (row.get("tier") == "authority_giant") or any(g in domain for g in MEGA_AUTHORITY_DOMAINS)
+        )
+        if is_ugc:
+            ugc_count += 1
+        elif is_giant:
+            mega_count += 1
+
+        title_toks = set(re.findall(r"[a-z0-9]+", title.lower()))
+        title_stems = {t.rstrip("s") if len(t) > 4 else t for t in title_toks}
+        if kw_tokens:
+            matched = sum(
+                1
+                for t in kw_tokens
+                if t in title_toks or (len(t) > 4 and t.rstrip("s") in title_stems)
+            )
+            ratio = matched / len(kw_tokens)
+            is_weak_title = ratio < 0.60
+            is_exact_title = ratio >= 0.99
+        else:
+            is_weak_title = False
+            is_exact_title = False
+
+        if is_weak_title:
+            weak_title_count += 1
+        elif is_exact_title:
+            exact_title_count += 1
+
+        stale_hits = STALE_YEAR_RE.findall(f"{title} {snippet}")
+        is_stale = bool(stale_hits)
+        if is_stale:
+            stale_year_count += 1
+
+        row["weak_title"] = is_weak_title
+        row["stale_year"] = stale_hits[0] if stale_hits else ""
+
+    analyzed = len(top10)
+    indie_count = max(0, analyzed - ugc_count - mega_count)
+
+    raw_score = 50.0
+    raw_score += min(36.0, ugc_count * 12.0)
+    raw_score += min(24.0, weak_title_count * 6.0)
+    raw_score += min(15.0, stale_year_count * 5.0)
+    raw_score += min(12.0, max(0, indie_count - 3) * 2.5)
+    raw_score -= min(40.0, mega_count * 8.0)
+    raw_score -= min(16.0, max(0, exact_title_count - 3) * 4.0)
+    beatable_score = int(round(max(0.0, min(100.0, raw_score))))
+
+    if beatable_score >= 75:
+        beatable_label = "Very Beatable"
+        beatable_tier = "very_beatable"
+    elif beatable_score >= 55:
+        beatable_label = "Beatable"
+        beatable_tier = "beatable"
+    elif beatable_score >= 35:
+        beatable_label = "Moderate"
+        beatable_tier = "moderate"
+    else:
+        beatable_label = "Competitive"
+        beatable_tier = "competitive"
+
+    signals: list[str] = []
+    if ugc_count > 0:
+        signals.append(f"{ugc_count} UGC/Forum/Social result{'s' if ugc_count != 1 else ''} in Top {analyzed}")
+    if weak_title_count > 0:
+        signals.append(f"{weak_title_count}/{analyzed} weak titles missing core query terms")
+    if stale_year_count > 0:
+        signals.append(f"{stale_year_count} outdated-year result{'s' if stale_year_count != 1 else ''} (2015–2024)")
+    if mega_count <= 2:
+        signals.append(f"Low giant saturation ({mega_count} mega-site{'s' if mega_count != 1 else ''}, {indie_count} indie)")
+    else:
+        signals.append(f"{mega_count} authority giants in Top {analyzed}")
+
+    return {
+        "beatable_score": beatable_score,
+        "beatable_label": beatable_label,
+        "beatable_tier": beatable_tier,
+        "analyzed_count": analyzed,
+        "ugc_count": ugc_count,
+        "mega_authority_count": mega_count,
+        "indie_count": indie_count,
+        "weak_title_count": weak_title_count,
+        "exact_title_count": exact_title_count,
+        "stale_year_count": stale_year_count,
+        "signals": signals,
     }

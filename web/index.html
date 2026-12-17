@@ -98,6 +98,12 @@
         <span class="toggle-slider"></span>
         <span class="toggle-text">🛡️ Hide Covered</span>
       </label>
+
+      <label class="toggle-chip" title="Quarantine competitor brand-name searches (e.g. Labyrinthos, Cafe Astrology, Co-Star) from top picks and gap tables">
+        <input type="checkbox" id="toggleHideBrandNoise" checked>
+        <span class="toggle-slider"></span>
+        <span class="toggle-text">🔇 Hide Brand Noise</span>
+      </label>
     </div>
   </section>
 
@@ -160,6 +166,7 @@
         </label>
         <button id="runSearchBtn" class="btn btn-primary">🧭 Discover &amp; Scan</button>
         <button id="smartDiscoverBtn" class="btn btn-secondary" title="Scan your local repo &amp; upcoming calendar to auto-generate missing topic seeds">✨ Auto-Find Repo Gaps</button>
+        <button id="scanTitleFixesBtn" class="btn btn-ghost" title="Scan existing repo pages for missing high-value words in &lt;title&gt; tags ($0 Quick Wins)">🏷️ Title Fixes</button>
         <button id="quickCompScanBtn" class="btn btn-ghost" title="Crawl competitor XML sitemaps to uncover Content Gaps">🕵️ Competitor Spy</button>
         <button id="quickSiteAuditBtn" class="btn btn-ghost" title="Run Live Site Technical SEO Health Audit">🩺 Site Audit</button>
       </div>
@@ -214,6 +221,29 @@
           </div>
         </div>
         <div id="keyword-list" class="kw-list"></div>
+      </section>
+
+      <section id="titleFixesSection" class="panel hidden mb-sm">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">🏷️ $0 Title-Fix Quick Wins <span class="badge badge-amber" id="titleFixCountBadge">0 Quick Wins</span></h2>
+            <p class="panel-desc">Existing pages that already cover the topic but are missing high-value keyword words in their <code>&lt;title&gt;</code> tag — edit instead of writing from scratch.</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="clusters-table">
+            <thead>
+              <tr>
+                <th style="width: 72px;">Priority</th>
+                <th>Existing Page &amp; Current &lt;title&gt;</th>
+                <th style="width: 210px;">Missing Title Words</th>
+                <th>Proposed &lt;title&gt;</th>
+                <th style="width: 190px; text-align: right;">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="titleFixesBody"></tbody>
+          </table>
+        </div>
       </section>
 
       <section id="resultsSection" class="panel">
@@ -313,6 +343,7 @@
                 <option value="unique" selected>🟢 Unique Gaps Only</option>
                 <option value="queued">🟡 In Kanban</option>
                 <option value="duplicate">🔴 Already Covered</option>
+                <option value="brand_noise">🔇 Brand Noise (Quarantined)</option>
               </select>
               <button id="runCompetitorScanBtn" class="btn btn-primary btn-sm">🔍 Scan Competitor Sitemaps</button>
             </div>
@@ -460,12 +491,14 @@
 
         <div id="briefContentWrap">
           <div class="brief-quick-bar">
-            <button id="copyPromptBtn" class="btn btn-primary btn-sm">⚡ Copy Antigravity Build Prompt</button>
+            <button id="copyPromptBtn" class="btn btn-primary btn-sm">⚡ Copy Antigravity Prompt</button>
             <button id="copyBriefBtn" class="btn btn-secondary btn-sm">📋 Copy Full Markdown Brief</button>
             <button id="downloadBriefBtn" class="btn btn-ghost btn-sm">⬇ Download .md</button>
             <button id="briefAddToKanbanBtn" class="btn btn-ghost btn-sm">📌 Save to Kanban (Planned)</button>
             <button id="briefRunTrendsBtn" class="btn btn-ghost btn-sm">📈 + Trends Share</button>
           </div>
+
+          <div id="briefXrayBanner" class="hidden"></div>
 
           <div class="brief-meta-cards" id="briefMetaCards"></div>
 

@@ -8,6 +8,7 @@ import {
   renderClustersTable,
   renderKeywords,
   renderRecommendationsPanel,
+  renderTitleFixesPanel,
 } from "./ui_clusters.js";
 import {
   addClusterToKanban,
@@ -276,6 +277,7 @@ async function runKeywordResearch() {
     });
 
     state.clusters = res.clusters || [];
+    state.titleFixes = res.title_fixes || [];
     state.trendTopics = res.trend_topics || [];
     state.hubClusters = res.hub_clusters || [];
     state.recommendations =
@@ -285,14 +287,16 @@ async function runKeywordResearch() {
     populateAngleFilterOptions();
     renderRecommendationsPanel(runSeedFromChip);
     renderKeywords(res);
+    renderTitleFixesPanel();
     renderClustersTable();
     renderTrendsTab();
     renderHubClustersTab();
     updateKpiBar();
     await refreshHistory();
 
+    const tfNote = state.titleFixes.length ? ` · ${state.titleFixes.length} Title Fix(es)` : "";
     showToast(
-      `Evaluated ${res.raw_keyword_count} multi-channel topics → ${res.cluster_count} clusters & ${state.hubClusters.length} hubs!`
+      `Evaluated ${res.raw_keyword_count} multi-channel topics → ${res.cluster_count} clusters & ${state.hubClusters.length} hubs${tfNote}!`
     );
   } catch (err) {
     showToast(`Error: ${err.message}`);
@@ -335,6 +339,44 @@ async function runSmartAutoDiscovery() {
   }
 }
 
+async function runTitleFixScan() {
+  if (!state.activeProfile) return;
+  const btn = document.getElementById("scanTitleFixesBtn");
+  if (btn) btn.disabled = true;
+  try {
+    const seedVal = (document.getElementById("seedInput")?.value || "").trim();
+    const extraKws = [
+      ...(state.clusters || []).map((c) => c.primary_keyword),
+      ...(state.trendTopics || []).slice(0, 60).map((t) => t.topic),
+      ...(seedVal ? seedVal.split(",").map((s) => s.trim()).filter(Boolean) : []),
+    ];
+    const uniqueKws = Array.from(new Set(extraKws)).filter(Boolean);
+    const data = uniqueKws.length
+      ? await apiFetch("/api/title-fixes", {
+          method: "POST",
+          body: JSON.stringify({
+            profile_id: state.activeProfile.id,
+            keywords: uniqueKws,
+          }),
+        })
+      : await apiFetch(
+          `/api/title-fixes?profile_id=${encodeURIComponent(state.activeProfile.id)}`
+        );
+    state.titleFixes = data.title_fixes || [];
+    renderTitleFixesPanel();
+    switchWorkspaceTab("clusters");
+    if (state.titleFixes.length) {
+      showToast(`Found ${state.titleFixes.length} $0 Title-Fix quick win(s) across ${data.repo_page_count} repo pages!`);
+    } else {
+      showToast(`Checked ${data.candidate_count} topics against ${data.repo_page_count} repo pages — titles look well covered.`);
+    }
+  } catch (err) {
+    showToast(`Title-Fix scan error: ${err.message}`);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 function bindEvents() {
   // Theme toggle
   document.getElementById("themeToggleBtn").addEventListener("click", () => {
@@ -372,6 +414,7 @@ function bindEvents() {
     const chosen = state.profiles.find((p) => p.id === e.target.value);
     if (chosen) {
       state.clusters = [];
+      state.titleFixes = [];
       state.trendTopics = [];
       state.hubClusters = [];
       state.competitorItems = [];
@@ -379,6 +422,7 @@ function bindEvents() {
       state.recommendations = null;
       document.getElementById("recommendationsSection").classList.add("hidden");
       document.getElementById("extractedKeywordsSection").classList.add("hidden");
+      renderTitleFixesPanel();
       await activateProfile(chosen);
     }
   });
@@ -417,12 +461,24 @@ function bindEvents() {
     });
   });
 
+  const hideBrandEl = document.getElementById("toggleHideBrandNoise");
+  if (hideBrandEl) {
+    hideBrandEl.addEventListener("change", () => {
+      state.hideBrandNoise = hideBrandEl.checked;
+      renderClustersTable();
+      renderTrendsTab();
+      renderCompetitorsTab();
+    });
+  }
+
   // Primary Actions
   document.getElementById("runSearchBtn").addEventListener("click", runKeywordResearch);
   document.getElementById("seedInput").addEventListener("keydown", (e) => {
     if (e.key === "Enter") runKeywordResearch();
   });
   document.getElementById("smartDiscoverBtn").addEventListener("click", runSmartAutoDiscovery);
+  const titleFixBtn = document.getElementById("scanTitleFixesBtn");
+  if (titleFixBtn) titleFixBtn.addEventListener("click", runTitleFixScan);
   document.getElementById("autoTransitBriefsBtn").addEventListener("click", async () => {
     await triggerTransitAutoBriefs();
     updateKpiBar();
@@ -556,8 +612,14 @@ function bindEvents() {
 
   // Brief Modal buttons
   document.getElementById("copyPromptBtn").addEventListener("click", () => {
+    const btn = document.getElementById("copyPromptBtn");
     navigator.clipboard.writeText(document.getElementById("briefPromptBox").value);
-    showToast("Copied Antigravity Build Prompt to clipboard!");
+    const orig = btn.textContent;
+    btn.textContent = "✓ Copied Prompt";
+    setTimeout(() => {
+      btn.textContent = orig;
+    }, 1500);
+    showToast("Copied Antigravity Prompt to clipboard!");
   });
 
   document.getElementById("copyBriefBtn").addEventListener("click", () => {

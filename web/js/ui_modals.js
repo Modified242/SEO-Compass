@@ -25,12 +25,16 @@ export async function openBriefForTopicObj(rec, opts = {}) {
       live_similarity: rec.similarity || 0,
       live_matched_title: rec.matched_article || "",
       live_matched_url: rec.matched_url || "",
+      title_fix: rec.title_fix || null,
+      action_type: rec.action_type || (rec.title_fix ? "title_fix" : "new_page"),
       supporting_keywords: [],
       question_keywords: [],
       pillar_links: [],
       matched_widgets: [],
     };
     state.clusters = [existing, ...state.clusters];
+  } else if (rec.title_fix && !existing.title_fix) {
+    existing.title_fix = rec.title_fix;
   }
   await openBriefForKeyword(pk, opts);
 }
@@ -72,12 +76,78 @@ export async function openBriefForKeyword(primaryKw, opts = {}) {
         article_keywords: opts.runTrends ? null : cachedAk,
         run_trends: !!opts.runTrends,
         extraction_mode: extractionMode,
+        brief_mode: opts.briefMode || null,
       }),
     });
     state.activeBriefData = brief;
     if (brief.article_keywords) {
       state.articleKeywordsCache[akCacheKey] = brief.article_keywords;
       state.articleKeywordsCache[primaryKw] = brief.article_keywords;
+    }
+
+    const xrayBanner = document.getElementById("briefXrayBanner");
+    if (xrayBanner) {
+      const blocks = [];
+      const tf = brief.title_fix;
+      if (tf && tf.rel_path) {
+        const missingHtml = (tf.missing_title_words || [])
+          .map((w) => `<span class="missing-word-chip">+${escapeHtml(w)}</span>`)
+          .join("");
+        const isFixMode = brief.action_type === "title_fix";
+        const toggleLabel = isFixMode ? "Switch to New Article Prompt" : "Use Surgical Title-Fix Prompt";
+        const nextMode = isFixMode ? "new_page" : "title_fix";
+        blocks.push(`
+          <div class="title-fix-callout">
+            <div>
+              <strong>Title-Fix Quick Win:</strong> Existing page <code>${escapeHtml(tf.rel_path)}</code> is missing ${missingHtml} in <code>&lt;title&gt;</code>
+              <div class="proof-note">Current: "${escapeHtml(tf.existing_title || "")}" → Suggested: "${escapeHtml(tf.suggested_title || "")}"</div>
+            </div>
+            <div class="flex-gap-sm">
+              <button class="btn btn-secondary btn-xs" id="briefToggleFixModeBtn" data-mode="${nextMode}">${toggleLabel}</button>
+            </div>
+          </div>
+        `);
+      }
+      const x = brief.serp_xray;
+      if (x && x.analyzed_count > 0) {
+        const xCls =
+          x.beatable_score >= 75
+            ? "badge-green"
+            : x.beatable_score >= 55
+            ? "badge-cyan"
+            : x.beatable_score >= 35
+            ? "badge-amber"
+            : "badge-red";
+        blocks.push(`
+          <div class="xray-card">
+            <div class="xray-header">
+              <span class="badge ${xCls}">SERP Beatable Score: ${x.beatable_score}/100 · ${escapeHtml(x.beatable_label)}</span>
+              <div class="xray-metrics">
+                <span class="badge badge-green">UGC/Forums: ${x.ugc_count}</span>
+                <span class="badge badge-cyan">Weak Titles: ${x.weak_title_count}/${x.analyzed_count}</span>
+                <span class="badge badge-amber">Stale Years: ${x.stale_year_count}</span>
+                <span class="badge badge-muted">Giants: ${x.mega_authority_count}</span>
+              </div>
+            </div>
+          </div>
+        `);
+      }
+      if (blocks.length) {
+        xrayBanner.innerHTML = blocks.join("");
+        xrayBanner.classList.remove("hidden");
+        const modeBtn = document.getElementById("briefToggleFixModeBtn");
+        if (modeBtn) {
+          modeBtn.addEventListener("click", () => {
+            openBriefForKeyword(primaryKw, {
+              articleKeywords: brief.article_keywords,
+              briefMode: modeBtn.getAttribute("data-mode"),
+            });
+          });
+        }
+      } else {
+        xrayBanner.innerHTML = "";
+        xrayBanner.classList.add("hidden");
+      }
     }
 
     const llmProv =
@@ -209,6 +279,36 @@ export async function openSerpPeekForKeyword(primaryKw, onUpdated = null) {
         ? "badge-red"
         : "badge-amber";
 
+    const x = serp.serp_xray || null;
+    let xrayHtml = "";
+    if (x && x.analyzed_count > 0) {
+      const xCls =
+        x.beatable_score >= 75
+          ? "badge-green"
+          : x.beatable_score >= 55
+          ? "badge-cyan"
+          : x.beatable_score >= 35
+          ? "badge-amber"
+          : "badge-red";
+      const sigHtml = (x.signals || [])
+        .map((s) => `<li>${escapeHtml(s)}</li>`)
+        .join("");
+      xrayHtml = `
+        <div class="xray-card">
+          <div class="xray-header">
+            <span class="badge ${xCls}">SERP Beatable Score: ${x.beatable_score}/100 · ${escapeHtml(x.beatable_label)}</span>
+            <div class="xray-metrics">
+              <span class="badge badge-green">UGC/Forums: ${x.ugc_count}</span>
+              <span class="badge badge-cyan">Weak Titles: ${x.weak_title_count}/${x.analyzed_count}</span>
+              <span class="badge badge-amber">Stale Years: ${x.stale_year_count}</span>
+              <span class="badge badge-muted">Giants: ${x.mega_authority_count}</span>
+            </div>
+          </div>
+          ${sigHtml ? `<ul class="xray-signals">${sigHtml}</ul>` : ""}
+        </div>
+      `;
+    }
+
     const rowsHtml = (serp.results || [])
       .map((r) => {
         const tierBadge =
@@ -217,6 +317,12 @@ export async function openSerpPeekForKeyword(primaryKw, onUpdated = null) {
             : r.tier === "authority_giant"
             ? `<span class="badge badge-red">🏛️ Authority Giant</span>`
             : `<span class="badge badge-cyan">📘 Indie / Niche Site</span>`;
+        const extraFlags = [
+          r.weak_title ? `<span class="badge badge-amber">Weak Title</span>` : "",
+          r.stale_year ? `<span class="badge badge-muted">Stale ${escapeHtml(r.stale_year)}</span>` : "",
+        ]
+          .filter(Boolean)
+          .join(" ");
         const h2List =
           r.headings && r.headings.length
             ? `<div class="serp-headings-line"><strong>H2/H3 Outline:</strong> ${r.headings.map((h) => escapeHtml(h)).join(" · ")}</div>`
@@ -224,7 +330,7 @@ export async function openSerpPeekForKeyword(primaryKw, onUpdated = null) {
         return `<div class="serp-row">
           <div class="flex-between">
             <div><strong>#${r.position}</strong> · <span class="text-cyan">${escapeHtml(r.domain)}</span></div>
-            ${tierBadge}
+            <div class="flex-gap-sm">${extraFlags}${tierBadge}</div>
           </div>
           <div class="serp-title-wrap">
             <a href="${escapeHtml(r.url)}" target="_blank" rel="noopener" class="serp-link">${escapeHtml(r.title)} ↗</a>
@@ -238,8 +344,9 @@ export async function openSerpPeekForKeyword(primaryKw, onUpdated = null) {
     body.innerHTML = `
       <div class="flex-between mb-sm">
         <span class="badge ${badgeCls}">${escapeHtml(serp.openness_label)}</span>
-        <button class="btn btn-primary btn-sm" id="serpToBriefBtn">📝 Open Content Brief (with Competitor Corpus)</button>
+        <button class="btn btn-primary btn-sm" id="serpToBriefBtn">📝 Open Content Brief (with SERP X-Ray)</button>
       </div>
+      ${xrayHtml}
       ${rowsHtml || `<p class="muted-note">No organic rows returned (${escapeHtml(serp.source_status)}).</p>`}
     `;
 

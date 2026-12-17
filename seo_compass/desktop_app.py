@@ -26,7 +26,8 @@ from .astro_radar import (
 from .brief_generator import generate_content_brief
 from .hub_clusters import build_hub_clusters, generate_hub_cluster_brief
 from .i18n import get_translations, normalize_lang, t
-from .repo_scanner import scan_repository
+from .repo_scanner import detect_title_fix, scan_repository
+from .serp_peek import inspect_serp_top10
 from .server import CompassAppContext, create_handler
 from .site_monitor import (
     check_topic_similarity,
@@ -66,6 +67,7 @@ class DesktopController:
         self.competitor_records: list[dict[str, Any]] = []
         self.cluster_records: list[dict[str, Any]] = []
         self.audit_records: list[dict[str, Any]] = []
+        self.last_antigravity_prompt: str = ""
         self._load_cached_profile_views()
 
     def _load_cached_profile_views(self) -> None:
@@ -182,6 +184,10 @@ class DesktopController:
     def format_inspector_brief(self, active_tab: str, row_obj: dict[str, Any], run_live_serp: bool = False) -> str:
         """Generate rich Inspector output (Audit Report, Hub Cluster Plan, or Full LLM/JSON-LD Brief)."""
         if active_tab == "audit":
+            self.last_antigravity_prompt = (
+                f"Fix technical SEO audit issue on {row_obj.get('url')} ({row_obj.get('issue_type')}): "
+                f"{row_obj.get('details')} — {row_obj.get('fix_hint')}"
+            )
             return (
                 f"=== SEO HEALTH AUDIT REPORT ({self.active_profile.get('domain', '')}) ===\n"
                 f"Severity: {row_obj.get('severity')}\n"
@@ -195,21 +201,33 @@ class DesktopController:
             )
 
         if active_tab == "clusters":
-            return generate_hub_cluster_brief(
+            plan = generate_hub_cluster_brief(
                 row_obj, brand_name=str(self.active_profile.get("name") or "Astro Insight")
             )
+            self.last_antigravity_prompt = plan
+            return plan
 
         pk = str(row_obj.get("topic") or row_obj.get("primary_keyword") or "").strip().lower()
         repo_scan = scan_repository(str(self.active_profile.get("repo_path") or ""))
         site_idx = get_cached_site_index(self.active_profile, self.ctx.db, repo_scan=repo_scan)
         related_live = find_related_live_articles(pk, site_idx["articles"], limit=4)
+        serp_data = (
+            inspect_serp_top10(pk, self.ctx.db, fetch_headings=True)
+            if run_live_serp and pk
+            else None
+        )
+        title_fix = detect_title_fix(
+            pk,
+            repo_scan.get("pages", []),
+            brand_name=str(self.active_profile.get("name") or ""),
+        )
 
         ak = research_article_keywords(
             primary_keyword=pk,
             profile=self.active_profile,
             db=self.ctx.db,
             repo_scan=repo_scan,
-            serp_data=None,
+            serp_data=serp_data,
             trends_engine=self.ctx.trends,
             run_serp=run_live_serp,
             run_trends=False,
@@ -233,16 +251,19 @@ class DesktopController:
             "question_keywords": [],
             "pillar_links": [],
             "matched_widgets": [],
+            "title_fix": title_fix,
         }
 
         brief = generate_content_brief(
             cluster=cluster_payload,
             profile=self.active_profile,
+            serp_data=serp_data,
             article_keywords=ak,
             llm_client=self.ctx.llm,
             use_llm_cascade=True,
             related_live_articles=related_live,
         )
+        self.last_antigravity_prompt = str(brief.get("antigravity_prompt") or "")
         return str(brief["brief_markdown"])
 
 
@@ -735,7 +756,7 @@ def launch_desktop_app(root_dir: Path | None = None, web_port: int = 8765) -> in
             self.copy_brief_btn = ctk.CTkButton(
                 brief_header,
                 text="",
-                width=165,
+                width=155,
                 height=26,
                 font=("Segoe UI", 11, "bold"),
                 fg_color=COLORS["bg_card"],
@@ -744,6 +765,19 @@ def launch_desktop_app(root_dir: Path | None = None, web_port: int = 8765) -> in
                 command=self._copy_brief,
             )
             self.copy_brief_btn.pack(side="right")
+
+            self.copy_prompt_btn = ctk.CTkButton(
+                brief_header,
+                text="Copy Antigravity Prompt",
+                width=185,
+                height=26,
+                font=("Segoe UI", 11, "bold"),
+                fg_color=COLORS["gold"],
+                hover_color=COLORS["gold_hover"],
+                text_color="#111114",
+                command=self._copy_antigravity_prompt,
+            )
+            self.copy_prompt_btn.pack(side="right", padx=(0, 8))
 
             self.brief_textbox = ctk.CTkTextbox(
                 brief_container,
@@ -1214,6 +1248,15 @@ def launch_desktop_app(root_dir: Path | None = None, web_port: int = 8765) -> in
                 self.clipboard_clear()
                 self.clipboard_append(text)
                 self.status_label.configure(text=t(self.lang, "copied_msg"))
+
+        def _copy_antigravity_prompt(self) -> None:
+            prompt = (self.ctrl.last_antigravity_prompt or "").strip()
+            if not prompt:
+                prompt = self.brief_textbox.get("1.0", tk.END).strip()
+            if prompt:
+                self.clipboard_clear()
+                self.clipboard_append(prompt)
+                self.status_label.configure(text="Copied Antigravity Prompt to clipboard!")
 
         def export_csv(self) -> None:
             if not self.displayed_rows:

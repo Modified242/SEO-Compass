@@ -8,7 +8,13 @@ from typing import Any
 
 from .astro_radar import evaluate_seasonality
 from .db import CompassDB
-from .repo_scanner import STOPWORDS, compute_angle_fingerprint, evaluate_repo_fit
+from .repo_scanner import (
+    STOPWORDS,
+    build_competitor_brand_stems,
+    compute_angle_fingerprint,
+    detect_competitor_brand_noise,
+    evaluate_repo_fit,
+)
 from .site_monitor import check_topic_similarity
 from .trends import AnchorTrendsEngine
 
@@ -315,11 +321,22 @@ def cluster_and_score_keywords(
 
     trends_metrics = trends_meta.get("metrics") or {}
 
+    brand_patterns = build_competitor_brand_stems(
+        competitor_urls=list(profile.get("competitor_sitemaps") or []),
+        own_domain=str(profile.get("domain") or ""),
+        own_brand_name=str(profile.get("name") or ""),
+        include_astro_defaults=bool((profile.get("toggles") or {}).get("astro_radar_enabled", True)),
+    )
+
     final_clusters: list[dict[str, Any]] = []
     for c in preliminary_clusters:
         pk = c["primary_keyword"]
         t_info = trends_metrics.get(pk)
         imp = imported_map.get(pk, {})
+        brand_check = detect_competitor_brand_noise(pk, brand_patterns)
+        is_brand_noise = bool(brand_check["is_brand_noise"])
+        matched_brand = str(brand_check["matched_brand"])
+        title_fix = c["repo_fit"].get("title_fix") if not is_brand_noise else None
 
         if t_info:
             demand_score = c["suggest_score"] * 0.55 + t_info["trends_score"] * 0.45
@@ -373,10 +390,21 @@ def cluster_and_score_keywords(
             repo_badge = live_check["status_label"]
             dup_source = live_check["matched_url"] or live_check["matched_title"]
 
-        if repo_status == "already_covered":
+        if is_brand_noise:
+            opp_score = min(opp_score, 12.0)
+        elif repo_status == "already_covered":
             opp_score = min(opp_score, 28.0)
         elif repo_status == "in_kanban":
             opp_score = min(opp_score, 35.0)
+
+        if is_brand_noise:
+            action_type = "brand_noise"
+        elif title_fix:
+            action_type = "title_fix"
+        elif repo_status in {"already_covered", "in_kanban"}:
+            action_type = "covered"
+        else:
+            action_type = "new_page"
 
         suggested_slug = build_suggested_slug(pk, c["repo_fit"]["angle"], profile)
 
@@ -415,6 +443,10 @@ def cluster_and_score_keywords(
                 "repo_status": repo_status,
                 "repo_badge": repo_badge,
                 "duplicate_source": dup_source,
+                "action_type": action_type,
+                "is_brand_noise": is_brand_noise,
+                "matched_brand": matched_brand,
+                "title_fix": title_fix,
                 "live_status_code": live_check["status_code"] if live_check else ("duplicate" if repo_status == "already_covered" else ("queued" if repo_status == "in_kanban" else "unique")),
                 "live_site_status": live_check["status_label"] if live_check else repo_badge,
                 "live_similarity": live_check["similarity"] if live_check else 0,
@@ -439,6 +471,7 @@ def cluster_and_score_keywords(
         raw_keywords=raw_keywords,
         seeds=seeds or [],
         anchor_keyword=trends_meta.get("anchor", profile.get("anchor_keyword", "")),
+        brand_patterns=brand_patterns,
     )
 
     return {
@@ -446,6 +479,8 @@ def cluster_and_score_keywords(
         "anchor_keyword": trends_meta.get("anchor", profile.get("anchor_keyword", "")),
         "clusters": final_clusters,
         "recommendations": recommendations,
+        "brand_noise_count": sum(1 for c in final_clusters if c.get("is_brand_noise")),
+        "title_fix_count": sum(1 for c in final_clusters if c.get("title_fix")),
     }
 
 
@@ -454,11 +489,16 @@ def build_search_recommendations(
     raw_keywords: list[dict[str, Any]],
     seeds: list[str],
     anchor_keyword: str,
+    brand_patterns: dict[str, tuple[str, ...]] | None = None,
 ) -> dict[str, Any]:
     """Generate data-evidenced Top Keyword Picks + In-Search Sub-Topic Modifier Radar."""
-    eligible = [c for c in clusters if c["repo_status"] not in {"already_covered", "in_kanban"}]
+    non_brand = [c for c in clusters if not c.get("is_brand_noise")]
+    eligible = [
+        c for c in non_brand
+        if c["repo_status"] not in {"already_covered", "in_kanban"}
+    ]
     if not eligible:
-        eligible = list(clusters)
+        eligible = list(non_brand or clusters)
 
     total_harvested = len(raw_keywords)
     top_picks: list[dict[str, Any]] = []
@@ -572,6 +612,8 @@ def build_search_recommendations(
     mod_stats: dict[str, dict[str, Any]] = {}
     for row in raw_keywords:
         kw = row["keyword"]
+        if brand_patterns and detect_competitor_brand_noise(kw, brand_patterns)["is_brand_noise"]:
+            continue
         rel = int(row.get("chrome_relevance") or 600)
         tokens = [
             t for t in re.sub(r"[^a-z0-9\s]+", " ", kw.lower()).split()

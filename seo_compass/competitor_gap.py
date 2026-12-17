@@ -16,6 +16,7 @@ from typing import Any
 from .astro_radar import evaluate_seasonality, get_upcoming_celestial_events
 from .async_http import AsyncHttpClient, run_async
 from .db import CompassDB
+from .repo_scanner import build_competitor_brand_stems, detect_competitor_brand_noise
 from .site_monitor import check_topic_similarity
 from .social_trends import classify_market_intent
 
@@ -116,11 +117,17 @@ def score_competitor_entries(
     keyword_filter: str = "",
     seen_topics: set[str] | None = None,
     max_per_site: int = 120,
+    brand_patterns: dict[str, tuple[str, ...]] | None = None,
 ) -> list[dict[str, Any]]:
     """Convert raw competitor `(url, lastmod)` tuples into scored, duplicate-checked Content Gap rows."""
     kw = keyword_filter.strip().lower()
     seen = seen_topics if seen_topics is not None else set()
     sorted_entries = sorted(raw_entries, key=lambda x: x[1] or "0000-00-00", reverse=True)
+    active_brands = (
+        brand_patterns
+        if brand_patterns is not None
+        else build_competitor_brand_stems(competitor_urls=[domain], include_astro_defaults=True)
+    )
 
     results: list[dict[str, Any]] = []
     valid_count = 0
@@ -148,6 +155,9 @@ def score_competitor_entries(
 
         check = check_topic_similarity(topic_title, site_articles, kanban_items=kanban_items, lang=lang)
         season_bonus, trend_tag = evaluate_seasonality(topic_title, upcoming_events, lang=lang)
+        brand_check = detect_competitor_brand_noise(topic_title, active_brands)
+        is_brand_noise = bool(brand_check["is_brand_noise"])
+        matched_brand = str(brand_check["matched_brand"])
 
         base_score = 72
         if lastmod and lastmod >= "2026-01-01":
@@ -157,6 +167,8 @@ def score_competitor_entries(
         if len(topic_title.split()) >= 4:
             base_score += 5
         final_score = min(100, base_score + season_bonus)
+        if is_brand_noise:
+            final_score = min(final_score, 15)
 
         results.append(
             {
@@ -176,6 +188,8 @@ def score_competitor_entries(
                 "similarity": check["similarity"],
                 "matched_article": check["matched_title"],
                 "matched_url": check["matched_url"],
+                "is_brand_noise": is_brand_noise,
+                "matched_brand": matched_brand,
             }
         )
 
@@ -196,6 +210,12 @@ async def scan_competitor_gaps_async(
     """Scan all configured competitor XML sitemaps and return deduplicated Content Gaps."""
     clean_sitemaps = [normalize_sitemap_url(u) for u in sitemaps if normalize_sitemap_url(u)]
     events = upcoming_events if upcoming_events is not None else get_upcoming_celestial_events(days_ahead=60)
+    brand_patterns = build_competitor_brand_stems(
+        competitor_urls=clean_sitemaps,
+        own_domain=str(profile.get("domain") or ""),
+        own_brand_name=str(profile.get("name") or ""),
+        include_astro_defaults=bool((profile.get("toggles") or {}).get("astro_radar_enabled", True)),
+    )
     results: list[dict[str, Any]] = []
     seen_topics: set[str] = set()
     total_sites = len(clean_sitemaps)
@@ -218,11 +238,16 @@ async def scan_competitor_gaps_async(
                 lang=lang,
                 keyword_filter=keyword_filter,
                 seen_topics=seen_topics,
+                brand_patterns=brand_patterns,
             )
             results.extend(scored_rows)
 
-    results.sort(key=lambda x: (x["status_code"] == "unique", x["score"]), reverse=True)
-    unique_gaps = sum(1 for r in results if r["status_code"] == "unique")
+    results.sort(
+        key=lambda x: (not x.get("is_brand_noise", False), x["status_code"] == "unique", x["score"]),
+        reverse=True,
+    )
+    brand_noise_count = sum(1 for r in results if r.get("is_brand_noise"))
+    unique_gaps = sum(1 for r in results if r["status_code"] == "unique" and not r.get("is_brand_noise"))
 
     payload: dict[str, Any] = {
         "profile_id": str(profile.get("id") or "astro-insight"),
@@ -231,6 +256,7 @@ async def scan_competitor_gaps_async(
         "keyword_filter": keyword_filter,
         "total_topics": len(results),
         "unique_gap_count": unique_gaps,
+        "brand_noise_count": brand_noise_count,
         "items": results,
     }
     if db is not None:

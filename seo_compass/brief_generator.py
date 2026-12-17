@@ -23,6 +23,7 @@ def generate_content_brief(
     llm_client: LLMCascadeClient | None = None,
     use_llm_cascade: bool = True,
     related_live_articles: list[dict[str, Any]] | None = None,
+    brief_mode: str | None = None,
 ) -> dict[str, Any]:
     """Build a structured SEO Content Brief + LLM Strategy + Validated JSON-LD + Antigravity Prompt."""
     pk = str(cluster.get("primary_keyword") or "").strip()
@@ -31,8 +32,23 @@ def generate_content_brief(
     slug = str(cluster.get("suggested_slug") or f"articles/{pk.replace(' ', '-')}.html")
     canonical_url = f"{domain}/{slug.lstrip('/')}"
     angle = str(cluster.get("angle") or "general")
+    title_fix = cluster.get("title_fix") if isinstance(cluster.get("title_fix"), dict) else None
+    action_type = str(
+        brief_mode
+        or cluster.get("action_type")
+        or ("title_fix" if title_fix else "new_page")
+    )
+    serp_xray = (
+        serp_data.get("serp_xray")
+        if isinstance(serp_data, dict) and isinstance(serp_data.get("serp_xray"), dict)
+        else None
+    )
 
-    seo_title = _craft_seo_title(pk, brand)
+    seo_title = (
+        str(title_fix.get("suggested_title") or "")
+        if action_type == "title_fix" and title_fix and title_fix.get("suggested_title")
+        else _craft_seo_title(pk, brand)
+    )
     meta_desc = _craft_meta_description(pk, cluster, brand)
 
     supporting = list(cluster.get("supporting_keywords") or [])
@@ -118,6 +134,18 @@ def generate_content_brief(
         extra_meta_lines.append(f"- **Discovery Channel(s):** `{cluster.get('source_label') or cluster.get('source')}`")
     if cluster.get("competitor_url"):
         extra_meta_lines.append(f"- **Competitor Reference (Topic Idea Only):** `{cluster['competitor_url']}`")
+    if title_fix:
+        missing_joined = ", ".join(f"`{w}`" for w in (title_fix.get("missing_title_words") or []))
+        extra_meta_lines.append(
+            f"- **Title-Fix Quick Win (`{title_fix.get('rel_path', '')}`):** "
+            f"Existing page is missing {missing_joined} in `<title>` (Current: `{title_fix.get('existing_title', '')}`)"
+        )
+    if serp_xray and int(serp_xray.get("analyzed_count") or 0) > 0:
+        extra_meta_lines.append(
+            f"- **SERP Weakness X-Ray:** **{serp_xray.get('beatable_score', 0)}/100 ({serp_xray.get('beatable_label', '')})** — "
+            f"{serp_xray.get('ugc_count', 0)} UGC/Forums · {serp_xray.get('weak_title_count', 0)} Weak Titles · "
+            f"{serp_xray.get('stale_year_count', 0)} Stale Years · {serp_xray.get('mega_authority_count', 0)} Giants"
+        )
     if cluster.get("live_status_code") == "duplicate":
         extra_meta_lines.append(
             f"- **⚠️ Live Duplicate Warning ({cluster.get('live_similarity', 80)}%):** "
@@ -192,6 +220,16 @@ def generate_content_brief(
         for ch in competitor_h2s[:6]:
             md_lines.append(f"- *{ch}*")
 
+    if serp_xray and serp_xray.get("signals"):
+        md_lines.extend(
+            [
+                "",
+                f"### SERP Weakness X-Ray (`Beatable Score: {serp_xray.get('beatable_score', 0)}/100 — {serp_xray.get('beatable_label', '')}`)",
+            ]
+        )
+        for sig in serp_xray["signals"]:
+            md_lines.append(f"- {sig}")
+
     md_lines.extend(
         [
             "",
@@ -232,27 +270,37 @@ def generate_content_brief(
         ]
     )
 
-    pillar_list_str = ", ".join(p["rel_path"] for p in pillars) if pillars else "index.html"
+    pillar_list_str = ", ".join(p["rel_path"] for p in pillars) if pillars else ""
+    if not pillar_list_str and related_live_articles:
+        pillar_list_str = ", ".join(
+            str(la.get("url") or la.get("slug") or "")
+            for la in related_live_articles[:4]
+            if la.get("url") or la.get("slug")
+        )
+    if not pillar_list_str:
+        pillar_list_str = "index.html"
     widget_list_str = ", ".join(f"{w['name']} ({w['url']})" for w in widgets) if widgets else "homepage CTA"
-    keyword_instructions = ""
-    if ak_h2:
-        keyword_instructions += f"Dedicate <h2> subtopic sections to these in-topic concepts: {'; '.join(ak_h2)}. "
-    if ak_sem:
-        keyword_instructions += f"Naturally weave these in-article semantic entities & terms into the body paragraphs (1–2x each, zero keyword stuffing): {', '.join(ak_sem)}. "
-    if ak_faq:
-        keyword_instructions += f"Answer these real reader questions in a 40–60 word FAQ section with FAQPage schema: {'; '.join(ak_faq)}. "
 
-    agy_prompt = (
-        f"Create a new SEO-optimized article at `{slug}` for {brand} targeting the primary keyword "
-        f"\"{pk}\""
-        + ("" if ak_groups else f" (supporting keywords: {', '.join(supporting[:5]) or 'none'})")
-        + ". "
-        f"{keyword_instructions}"
-        f"Match the exact visual styling, head tags, consent script, OpenGraph/Twitter summary_large_image tags, and layout of existing articles in `{profile.get('repo_path') or 'the project'}`. "
-        f"Use title \"{seo_title}\" and meta description \"{meta_desc}\". "
-        f"Include the validated {', '.join(schema_validation['detected_types'])} JSON-LD schema, upward internal links to [{pillar_list_str}], "
-        f"and an interactive CTA linking to [{widget_list_str}]. "
-        f"Do NOT modify existing pillar articles; only register the new article card in {', '.join(hub_pages)}."
+    agy_prompt = _build_antigravity_prompt(
+        pk=pk,
+        brand=brand,
+        repo_path=str(profile.get("repo_path") or "the project"),
+        slug=slug,
+        seo_title=seo_title,
+        meta_desc=meta_desc,
+        h2_outline=h2_outline,
+        ak_h2=ak_h2,
+        ak_sem=ak_sem,
+        ak_faq=ak_faq,
+        supporting=supporting,
+        has_ak_groups=bool(ak_groups),
+        schema_types=list(schema_validation.get("detected_types") or ["Article"]),
+        pillar_list_str=pillar_list_str,
+        widget_list_str=widget_list_str,
+        hub_pages=hub_pages,
+        serp_xray=serp_xray,
+        title_fix=title_fix,
+        action_type=action_type,
     )
 
     md_lines.extend(
@@ -271,6 +319,7 @@ def generate_content_brief(
     return {
         "primary_keyword": pk,
         "suggested_slug": slug,
+        "action_type": action_type,
         "seo_title": seo_title,
         "meta_description": meta_desc,
         "h2_outline": h2_outline,
@@ -278,9 +327,121 @@ def generate_content_brief(
         "llm_strategy": llm_strategy,
         "json_ld": json_ld_doc,
         "schema_validation": schema_validation,
+        "serp_xray": serp_xray,
+        "title_fix": title_fix,
         "antigravity_prompt": agy_prompt,
         "brief_markdown": brief_markdown,
     }
+
+
+def _build_antigravity_prompt(
+    *,
+    pk: str,
+    brand: str,
+    repo_path: str,
+    slug: str,
+    seo_title: str,
+    meta_desc: str,
+    h2_outline: list[str],
+    ak_h2: list[str],
+    ak_sem: list[str],
+    ak_faq: list[str],
+    supporting: list[str],
+    has_ak_groups: bool,
+    schema_types: list[str],
+    pillar_list_str: str,
+    widget_list_str: str,
+    hub_pages: list[str],
+    serp_xray: dict[str, Any] | None,
+    title_fix: dict[str, Any] | None,
+    action_type: str,
+) -> str:
+    """Build a structured, 1-click copy-paste Antigravity execution prompt (New Page or Title Fix)."""
+    if action_type == "title_fix" and title_fix:
+        missing = list(title_fix.get("missing_title_words") or [])
+        missing_str = ", ".join(f'"{w}"' for w in missing)
+        existing_path = str(title_fix.get("rel_path") or slug)
+        existing_title = str(title_fix.get("existing_title") or "")
+        proposed_title = str(title_fix.get("suggested_title") or seo_title)
+        lines = [
+            f"TASK: Surgical SEO Title Fix on Existing {brand} Page (Do NOT rewrite the page or alter URL/canonical)",
+            f"REPO: `{repo_path}`",
+            f"TARGET FILE: `{existing_path}`",
+            f'TARGET QUERY: "{pk}"',
+            f"MISSING TITLE WORD(S): {missing_str}",
+            "",
+            "EXACT METADATA UPDATE:",
+            f'- Current <title>: "{existing_title}"',
+            f'- Updated <title> ({len(proposed_title)} chars): "{proposed_title}"',
+            f'- Updated <meta name="description"> ({len(meta_desc)} chars): "{meta_desc}"',
+        ]
+        if serp_xray and int(serp_xray.get("analyzed_count") or 0) > 0:
+            lines.append(
+                f"- SERP Opportunity: Beatable {serp_xray.get('beatable_score', 0)}/100 ({serp_xray.get('beatable_label', '')}) — "
+                + "; ".join(serp_xray.get("signals") or [])
+            )
+        lines.extend(
+            [
+                "",
+                "EXECUTION STEPS:",
+                f"1. Edit `{existing_path}` to update `<title>`, `og:title`, `twitter:title`, and JSON-LD `headline` with the proposed title above (<= 65 chars).",
+                f"2. Weave {missing_str} naturally into `<meta name=\"description\">`, `<h1>` (if natural), and the opening intro paragraph without keyword stuffing.",
+                "3. Keep canonical URL, filename, existing internal links, consent script, and visual design 100% intact.",
+                "4. Verify valid HTML and JSON-LD syntax after editing.",
+            ]
+        )
+        return "\n".join(lines)
+
+    lines = [
+        f"TASK: Create a new SEO-optimized article for {brand}",
+        f"REPO: `{repo_path}`",
+        f"TARGET FILE: `{slug}`",
+        f'PRIMARY KEYWORD: "{pk}"',
+        "",
+        "EXACT HEAD METADATA:",
+        f'- <title> ({len(seo_title)} chars): "{seo_title}"',
+        f'- <meta name="description"> ({len(meta_desc)} chars): "{meta_desc}"',
+        f'- <h1>: "{pk.title()}: Complete Guide & Insights"',
+        f"- JSON-LD Schema: Include validated `{', '.join(schema_types)}` structured data.",
+    ]
+
+    if serp_xray and int(serp_xray.get("analyzed_count") or 0) > 0:
+        lines.extend(
+            [
+                "",
+                f"SERP WEAKNESS X-RAY (Beatable {serp_xray.get('beatable_score', 0)}/100 — {serp_xray.get('beatable_label', '')}):",
+                *[f"- {sig}" for sig in (serp_xray.get("signals") or [])],
+            ]
+        )
+
+    lines.extend(["", "RECOMMENDED <h2> OUTLINE:"])
+    for idx, heading in enumerate(h2_outline, 1):
+        lines.append(f"{idx}. {heading}")
+
+    kw_lines: list[str] = []
+    if ak_h2:
+        kw_lines.append(f"- Dedicated <h2> subtopics: {'; '.join(ak_h2)}")
+    if ak_sem:
+        kw_lines.append(f"- Body semantic entities (1–2x naturally, zero stuffing): {', '.join(ak_sem)}")
+    elif not has_ak_groups and supporting:
+        kw_lines.append(f"- Supporting keywords: {', '.join(supporting[:6])}")
+    if ak_faq:
+        kw_lines.append(f"- FAQPage questions (40–60 word answers): {'; '.join(ak_faq)}")
+    if kw_lines:
+        lines.extend(["", "IN-ARTICLE KEYWORDS:", *kw_lines])
+
+    lines.extend(
+        [
+            "",
+            "INTERNAL LINKING & EDITORIAL GUARDRAILS:",
+            f"- Upward internal links (inside the new article): [{pillar_list_str}]",
+            f"- Interactive CTA block: [{widget_list_str}]",
+            f"- Register the new article ONLY in central index files: {', '.join(hub_pages)}.",
+            "- Pillar-Safe Rule: Do NOT modify existing finished pillar articles.",
+            f"- Match the exact visual styling, head tags, consent script, OpenGraph/Twitter summary_large_image tags, and editorial voice of existing {brand} articles (no generic AI filler).",
+        ]
+    )
+    return "\n".join(lines)
 
 
 def _md_cell(text: str) -> str:

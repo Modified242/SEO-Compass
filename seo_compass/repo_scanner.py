@@ -56,6 +56,53 @@ ANGLE_TAXONOMY: list[tuple[str, set[str]]] = [
 
 SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", ".venv-tools", "venv", "dist", "build", "css", "js", "icon", "image", "images", "SEO-Compass", "video-studio", "templates"}
 UTILITY_FILENAMES = {"privacy.html", "terms.html", "support.html", "helpcenter.html", "404.html"}
+HUB_REL_PATHS = {"index.html", "pages/articles.html", "pages/games.html", "pages/about.html"}
+
+# Pure grammar stopwords only — keeps meaningful SEO modifiers (dates, meaning, guide, free, traits, etc.)
+TITLE_FIX_STOPWORDS = {
+    "a", "an", "and", "are", "as", "at", "be", "by", "can", "do", "does", "for",
+    "from", "how", "i", "in", "into", "is", "it", "its", "my", "of", "on", "or",
+    "our", "should", "the", "their", "them", "this", "that", "to", "vs", "what",
+    "when", "where", "which", "who", "why", "with", "you", "your",
+}
+
+# Distinct spin-off angle triggers that usually warrant a dedicated page unless already covered on-page
+SPINOFF_ANGLE_TOKENS = {
+    "tarot", "arcana", "spread", "spreads", "compatibility", "synastry",
+    "retrograde", "eclipse", "supermoon", "lunation", "numerology", "horoscope",
+}
+
+# Well-known astrology/tarot competitor brand stems for $0 Brand-Noise Quarantine
+KNOWN_ASTRO_COMPETITOR_BRANDS: dict[str, tuple[str, ...]] = {
+    "labyrinthos": ("labyrinthos",),
+    "forever conscious": ("forever conscious", "foreverconscious"),
+    "astrostyle": ("astrostyle", "astro style"),
+    "cafe astrology": ("cafe astrology", "cafeastrology"),
+    "astro-seek": ("astro seek", "astroseek"),
+    "co-star": ("co star", "costar"),
+    "chani": ("chani", "chani nicholas"),
+    "biddy tarot": ("biddy tarot", "biddytarot"),
+    "astrosage": ("astrosage", "astro sage"),
+    "the pattern": ("the pattern", "thepattern"),
+    "astrology.com": ("astrology com", "astrologycom"),
+    "horoscope.com": ("horoscope com", "horoscopecom"),
+    "astrotheme": ("astrotheme", "astro theme"),
+    "trusted tarot": ("trusted tarot", "trustedtarot"),
+    "sanctuary": ("sanctuary world", "sanctuaryworld", "sanctuary astrology"),
+    "nebula": ("nebula app", "nebula horoscope", "asknebula"),
+    "alabe": ("alabe",),
+    "ganeshaspeaks": ("ganeshaspeaks", "ganesha speaks"),
+    "tarot.com": ("tarot com", "tarotcom"),
+    "astrolink": ("astrolink",),
+}
+
+# Generic single-word stems we never quarantine bare (only with TLD like "astrology com")
+_GENERIC_DOMAIN_STEMS = {
+    "astrology", "horoscope", "horoscopes", "tarot", "zodiac", "astro",
+    "blog", "news", "guide", "daily", "moon", "star", "stars", "love",
+    "oracle", "cosmic", "insight", "magic", "mystic", "spiritual", "chart",
+    "site", "web", "home", "app", "shop", "read", "reading", "readings",
+}
 
 
 def extract_timeframe(text: str) -> str:
@@ -638,6 +685,12 @@ def evaluate_repo_fit(
             unique_pillars.append(p)
     unique_pillars = unique_pillars[:5]
 
+    title_fix = detect_title_fix(
+        candidate_keyword,
+        repo_scan.get("pages", []),
+        brand_name=str(profile.get("name") or ""),
+    )
+
     if matched_duplicate_page:
         return {
             "status": "already_covered",
@@ -650,6 +703,7 @@ def evaluate_repo_fit(
             "entities": cand_fp["entities"],
             "pillar_links": unique_pillars,
             "matched_widgets": matched_widgets,
+            "title_fix": title_fix,
         }
 
     if matched_kanban:
@@ -664,6 +718,7 @@ def evaluate_repo_fit(
             "entities": cand_fp["entities"],
             "pillar_links": unique_pillars,
             "matched_widgets": matched_widgets,
+            "title_fix": title_fix,
         }
 
     if unique_pillars or matched_widgets:
@@ -680,6 +735,7 @@ def evaluate_repo_fit(
             "entities": cand_fp["entities"],
             "pillar_links": unique_pillars,
             "matched_widgets": matched_widgets,
+            "title_fix": title_fix,
         }
 
     return {
@@ -693,7 +749,472 @@ def evaluate_repo_fit(
         "entities": cand_fp["entities"],
         "pillar_links": [],
         "matched_widgets": matched_widgets,
+        "title_fix": title_fix,
     }
+
+
+def _extract_host_stem(raw_url: str) -> tuple[str, str]:
+    """Return `(root_stem, host_no_www)` from a domain or full URL."""
+    raw = str(raw_url or "").strip().lower()
+    if not raw:
+        return "", ""
+    if not raw.startswith(("http://", "https://")):
+        raw = "https://" + raw
+    host = urllib.parse.urlparse(raw).netloc.lower().split(":")[0]
+    if host.startswith("www."):
+        host = host[4:]
+    if not host:
+        return "", ""
+    parts = [p for p in host.split(".") if p]
+    if len(parts) >= 3 and parts[-2] in {"co", "com", "org", "net", "gov", "ac"}:
+        stem = parts[-3]
+    elif len(parts) >= 2:
+        stem = parts[-2]
+    else:
+        stem = parts[0]
+    return stem, host
+
+
+def build_competitor_brand_stems(
+    competitor_urls: list[str] | None = None,
+    own_domain: str = "",
+    own_brand_name: str = "",
+    include_astro_defaults: bool = True,
+    extra_brands: list[str] | None = None,
+) -> dict[str, tuple[str, ...]]:
+    """Build a map of `{brand_label: (normalized_match_phrases...)}` for Brand-Noise Quarantine."""
+    own_phrases: set[str] = set()
+    own_stem, own_host = _extract_host_stem(own_domain)
+    if own_stem:
+        own_phrases.add(" ".join(re.findall(r"[a-z0-9]+", own_stem)))
+        own_phrases.add(re.sub(r"[^a-z0-9]+", "", own_stem))
+    if own_host:
+        own_phrases.add(" ".join(re.findall(r"[a-z0-9]+", own_host)))
+    if own_brand_name:
+        norm_own = " ".join(re.findall(r"[a-z0-9]+", own_brand_name.lower()))
+        if norm_own:
+            own_phrases.add(norm_own)
+            own_phrases.add(norm_own.replace(" ", ""))
+
+    patterns: dict[str, set[str]] = {}
+    if include_astro_defaults:
+        for label, phrases in KNOWN_ASTRO_COMPETITOR_BRANDS.items():
+            clean_phrases = {p for p in phrases if p not in own_phrases}
+            if clean_phrases:
+                patterns[label] = clean_phrases
+
+    for raw_url in competitor_urls or []:
+        stem, host = _extract_host_stem(raw_url)
+        if not stem or len(stem) < 4:
+            continue
+        spaced = " ".join(re.findall(r"[a-z0-9]+", stem))
+        compact = re.sub(r"[^a-z0-9]+", "", stem)
+        host_spaced = " ".join(re.findall(r"[a-z0-9]+", host))
+        if spaced in own_phrases or compact in own_phrases:
+            continue
+        bucket = patterns.setdefault(host or stem, set())
+        if host_spaced and host_spaced not in own_phrases:
+            bucket.add(host_spaced)
+        if spaced not in _GENERIC_DOMAIN_STEMS and compact not in _GENERIC_DOMAIN_STEMS:
+            if spaced:
+                bucket.add(spaced)
+            if compact and compact != spaced:
+                bucket.add(compact)
+
+    for b in extra_brands or []:
+        norm_b = " ".join(re.findall(r"[a-z0-9]+", str(b).lower()))
+        if len(norm_b) >= 4 and norm_b not in own_phrases and norm_b not in _GENERIC_DOMAIN_STEMS:
+            bucket = patterns.setdefault(norm_b, set())
+            bucket.add(norm_b)
+            compact_b = norm_b.replace(" ", "")
+            if compact_b != norm_b and compact_b not in _GENERIC_DOMAIN_STEMS:
+                bucket.add(compact_b)
+
+    return {label: tuple(sorted(phrases)) for label, phrases in patterns.items() if phrases}
+
+
+def detect_competitor_brand_noise(
+    keyword: str,
+    brand_patterns: dict[str, tuple[str, ...]] | set[str] | list[str],
+    own_brand_phrases: set[str] | None = None,
+) -> dict[str, Any]:
+    """Detect whether a query targets a competitor's brand name rather than an organic topic."""
+    norm_kw = " ".join(re.findall(r"[a-z0-9]+", str(keyword or "").lower()))
+    if not norm_kw:
+        return {"is_brand_noise": False, "matched_brand": ""}
+
+    own_set = {
+        " ".join(re.findall(r"[a-z0-9]+", p.lower()))
+        for p in (own_brand_phrases or set())
+        if p
+    }
+    own_set.discard("")
+
+    items: list[tuple[str, tuple[str, ...]]]
+    if isinstance(brand_patterns, dict):
+        items = list(brand_patterns.items())
+    else:
+        items = []
+        for raw in brand_patterns:
+            norm_b = " ".join(re.findall(r"[a-z0-9]+", str(raw).lower()))
+            if norm_b:
+                items.append((str(raw), (norm_b,)))
+
+    for label, phrases in items:
+        for phrase in phrases:
+            if not phrase or phrase in own_set:
+                continue
+            if re.search(rf"\b{re.escape(phrase)}\b", norm_kw):
+                return {"is_brand_noise": True, "matched_brand": label}
+    return {"is_brand_noise": False, "matched_brand": ""}
+
+
+def is_competitor_brand_query(
+    keyword: str,
+    brand_patterns: dict[str, tuple[str, ...]] | set[str] | list[str],
+    own_brand_phrases: set[str] | None = None,
+) -> bool:
+    """Boolean convenience wrapper around `detect_competitor_brand_noise()`."""
+    return bool(detect_competitor_brand_noise(keyword, brand_patterns, own_brand_phrases)["is_brand_noise"])
+
+
+def _stem_title_token(word: str) -> str:
+    """Light plural stemmer that preserves zodiac signs and planets (e.g. aries, pisces, mars, venus)."""
+    w = word.lower().strip()
+    if w in ZODIAC_SIGNS or w in PLANETS or len(w) <= 3:
+        return w
+    if len(w) > 4 and w.endswith("ies"):
+        return w[:-3] + "y"
+    if len(w) > 4 and w.endswith(("ches", "shes", "xes", "zes")):
+        return w[:-2]
+    if len(w) > 4 and w.endswith("s") and not w.endswith(("ss", "us", "is", "es")):
+        return w[:-1]
+    return w
+
+
+def _strip_brand_suffix(raw_title: str, brand_name: str = "") -> tuple[str, str]:
+    """Split `<title>` into `(core_title, suffix)` preserving any `| Brand` or `— Brand` tail."""
+    title = " ".join(str(raw_title or "").split()).strip()
+    if not title:
+        return "", ""
+    brand_pat = re.escape(brand_name.strip()) if brand_name.strip() else r"Astro\s*Insight"
+    m = re.search(rf"(\s*[\|\-–—]\s*(?:{brand_pat}|Astro\s*Insight).*)$", title, flags=re.IGNORECASE)
+    if m:
+        return title[: m.start()].strip(), m.group(1)
+    m_pipe = re.search(r"(\s*\|\s*[^|]{2,32})$", title)
+    if m_pipe:
+        return title[: m_pipe.start()].strip(), m_pipe.group(1)
+    return title, ""
+
+
+def _craft_suggested_title(
+    existing_title: str,
+    missing_words: list[str],
+    brand_name: str = "",
+    matched_words: list[str] | None = None,
+) -> str:
+    """Build a crisp <= 68 char title suggestion incorporating missing words without dropping matched terms."""
+    core, suffix = _strip_brand_suffix(existing_title, brand_name)
+    if not core:
+        core = existing_title.strip()
+    brand_tail = suffix or (f" | {brand_name}" if brand_name else "")
+
+    formatted_missing = " ".join(
+        w.upper() if w in {"faq", "ai", "seo"} else w.capitalize()
+        for w in missing_words
+    )
+    sep = " — " if (":" in core or "&" in core) else ": "
+    required = [w.lower() for w in (matched_words or [])]
+
+    def _preserves_matched(text: str) -> bool:
+        if not required:
+            return True
+        toks = set(re.findall(r"[a-z0-9]+", text.lower()))
+        stems = {_stem_title_token(t) for t in toks}
+        return all(w in toks or _stem_title_token(w) in stems for w in required)
+
+    # 1. Full core + missing words + brand if concise
+    candidate = f"{core}{sep}{formatted_missing}{brand_tail}".strip()
+    if len(candidate) <= 65:
+        return candidate
+
+    # 2. If "Lead: Subtitle" structure exists, trim only non-essential subtitle clauses while preserving matched words
+    if ":" in core:
+        lead, rest = [part.strip() for part in core.split(":", 1)]
+        short_rest = rest.split("&", 1)[0].strip()
+        if short_rest and short_rest.lower() != rest.lower():
+            hybrid = f"{lead}: {short_rest} — {formatted_missing}{brand_tail}".strip()
+            if len(hybrid) <= 68 and _preserves_matched(hybrid):
+                return hybrid
+        compact = f"{lead}: {formatted_missing}{brand_tail}".strip()
+        if len(lead) >= 14 and len(compact) <= 65 and _preserves_matched(compact):
+            return compact
+
+    # 3. Preserve full core + missing words (dropping brand suffix only when needed to stay <= 65 chars)
+    no_brand = f"{core}{sep}{formatted_missing}".strip()
+    if len(no_brand) <= 65:
+        return no_brand
+
+    # 4. Trim gracefully without losing matched words if possible
+    if ":" in core:
+        lead, rest = [part.strip() for part in core.split(":", 1)]
+        rest_with_missing = f"{rest} — {formatted_missing}{brand_tail}".strip()
+        if len(rest_with_missing) <= 68 and _preserves_matched(rest_with_missing):
+            return rest_with_missing
+        rest_no_brand = f"{rest} — {formatted_missing}".strip()
+        if len(rest_no_brand) <= 65 and _preserves_matched(rest_no_brand):
+            return rest_no_brand
+
+    # 5. Trim core on a word boundary so missing words are never truncated mid-word
+    max_core_len = max(12, 65 - len(sep) - len(formatted_missing))
+    if len(core) > max_core_len:
+        trimmed_core = core[:max_core_len].rsplit(" ", 1)[0].rstrip(" ,;:-–—&")
+        if not trimmed_core:
+            trimmed_core = core[:max_core_len].rstrip(" ,;:-–—&")
+        return f"{trimmed_core}{sep}{formatted_missing}".strip()
+
+    return no_brand
+
+
+def _build_title_fix_prompt(
+    rel_path: str,
+    keyword: str,
+    existing_title: str,
+    suggested_title: str,
+    missing_words: list[str],
+    existing_h1: str = "",
+    brand_name: str = "Astro Insight",
+) -> str:
+    missing_str = ", ".join(f'"{w}"' for w in missing_words)
+    return (
+        f"TITLE FIX QUICK WIN (Surgical Edit Only — Do NOT rewrite the page or change its URL/slug):\n"
+        f"- Target File: `{rel_path}`\n"
+        f"- Target Search Query: \"{keyword}\"\n"
+        f"- Missing High-Value Title Word(s): {missing_str}\n"
+        f"- Current `<title>`: \"{existing_title}\"\n"
+        f"- Proposed `<title>` ({len(suggested_title)} chars): \"{suggested_title}\"\n"
+        + (f"- Current `<h1>`: \"{existing_h1}\"\n" if existing_h1 else "")
+        + f"\nInstructions:\n"
+        f"1. Update `<title>`, `<meta property=\"og:title\">`, and `<meta name=\"twitter:title\">` in `{rel_path}` to naturally include {missing_str} (using or refining the proposed title above while keeping <= 65 chars).\n"
+        f"2. Update `<meta name=\"description\">` if needed so it echoes {missing_str} naturally in 135–155 chars.\n"
+        f"3. Ensure the `<h1>` and opening paragraph mention {missing_str} naturally without keyword stuffing, and verify JSON-LD `headline` matches the updated title.\n"
+        f"4. Keep canonical URL, filename, existing internal links, and {brand_name} visual styling untouched."
+    )
+
+
+def detect_title_fix(
+    keyword: str,
+    pages: list[dict[str, Any]],
+    brand_name: str = "",
+) -> dict[str, Any] | None:
+    """$0 Title-Fix Detector: find an existing repo page that already covers the topic
+    but is missing 1–3 meaningful words from `keyword` in its `<title>` tag."""
+    clean_kw = " ".join(str(keyword or "").strip().lower().split())
+    if not clean_kw or not pages:
+        return None
+
+    brand_tokens = set(re.findall(r"[a-z0-9]+", brand_name.lower()))
+    raw_kw_tokens = re.findall(r"[a-z0-9]+", clean_kw)
+    kw_tokens: list[str] = []
+    for tok in raw_kw_tokens:
+        if len(tok) < 2 or tok in TITLE_FIX_STOPWORDS or tok in brand_tokens:
+            continue
+        if tok not in kw_tokens:
+            kw_tokens.append(tok)
+    if len(kw_tokens) < 2:
+        return None
+
+    cand_fp = compute_angle_fingerprint(clean_kw)
+    cand_entities = set(cand_fp["entities"])
+    cand_angle = cand_fp["angle"]
+    cand_time = cand_fp["timeframe"]
+    cand_core_entities = {e for e in cand_entities if e in ZODIAC_SIGNS or e in PLANETS}
+
+    best_candidate: tuple[float, dict[str, Any]] | None = None
+
+    for page in pages:
+        rel_path = str(page.get("rel_path") or "")
+        if not rel_path or rel_path in HUB_REL_PATHS or Path(rel_path).name.lower() in UTILITY_FILENAMES:
+            continue
+
+        existing_title = str(page.get("title") or "").strip()
+        if not existing_title:
+            continue
+
+        page_time = str(page.get("timeframe") or "evergreen")
+        if cand_time != "evergreen" and page_time != "evergreen" and cand_time != page_time:
+            continue
+
+        page_entities = set(page.get("entities") or [])
+        if cand_core_entities and not cand_core_entities.issubset(page_entities):
+            continue
+
+        clean_title, _ = _strip_brand_suffix(existing_title, brand_name)
+        title_tokens = set(re.findall(r"[a-z0-9]+", clean_title.lower()))
+        title_stems = {_stem_title_token(t) for t in title_tokens}
+
+        slug_text = Path(rel_path).stem.replace("-", " ").replace("_", " ")
+        h1_text = str(page.get("h1") or "")
+        h2_text = " ".join(str(h) for h in (page.get("h2s") or []))
+        scope_tokens = set(re.findall(r"[a-z0-9]+", f"{slug_text} {clean_title} {h1_text} {h2_text}".lower()))
+        scope_stems = {_stem_title_token(t) for t in scope_tokens}
+        h2_tokens = set(re.findall(r"[a-z0-9]+", f"{slug_text} {h1_text} {h2_text}".lower()))
+        h2_stems = {_stem_title_token(t) for t in h2_tokens}
+
+        matched_in_title = [
+            t for t in kw_tokens
+            if t in title_tokens or _stem_title_token(t) in title_stems
+        ]
+        missing_words = [t for t in kw_tokens if t not in matched_in_title]
+
+        if not missing_words or len(missing_words) > 3:
+            continue
+        if not matched_in_title:
+            continue
+
+        matched_in_scope = [
+            t for t in kw_tokens
+            if t in scope_tokens or _stem_title_token(t) in scope_stems
+        ]
+        scope_ratio = len(matched_in_scope) / len(kw_tokens)
+        page_angle = str(page.get("angle") or "")
+        same_fp = (
+            page.get("fingerprint") == cand_fp["fingerprint"]
+            and cand_entities != {"general"}
+        )
+        same_angle = page_angle == cand_angle
+
+        # Guard: if a missing word triggers a distinct spin-off angle (e.g. tarot/compatibility)
+        # on a page with a different angle, only flag Title Fix if the page already covers it in H1/H2/slug.
+        if not same_angle and not same_fp:
+            uncovered_spinoff = [
+                w for w in missing_words
+                if w in SPINOFF_ANGLE_TOKENS
+                and w not in h2_tokens
+                and _stem_title_token(w) not in h2_stems
+            ]
+            if uncovered_spinoff:
+                continue
+
+        qualifies = (
+            same_fp
+            or (same_angle and (scope_ratio >= 0.5 or len(matched_in_scope) >= 2))
+            or (scope_ratio >= 0.65 and len(matched_in_scope) >= 2)
+        )
+        if not qualifies:
+            continue
+
+        missing_in_body = [
+            w for w in missing_words
+            if w in h2_tokens or _stem_title_token(w) in h2_stems
+        ]
+        rank_score = (
+            scope_ratio * 50.0
+            + (len(matched_in_title) / len(kw_tokens)) * 25.0
+            + (18.0 if same_fp else 0.0)
+            + (12.0 if same_angle else 0.0)
+            + len(missing_in_body) * 8.0
+            - len(missing_words) * 4.0
+        )
+
+        suggested = _craft_suggested_title(
+            existing_title,
+            missing_words,
+            brand_name=brand_name,
+            matched_words=matched_in_title,
+        )
+        prompt = _build_title_fix_prompt(
+            rel_path=rel_path,
+            keyword=clean_kw,
+            existing_title=existing_title,
+            suggested_title=suggested,
+            missing_words=missing_words,
+            existing_h1=h1_text,
+            brand_name=brand_name or "Astro Insight",
+        )
+        candidate_info = {
+            "action_type": "title_fix",
+            "keyword": clean_kw,
+            "rel_path": rel_path,
+            "url_path": str(page.get("url_path") or f"/{rel_path.lstrip('/')}"),
+            "existing_title": existing_title,
+            "existing_h1": h1_text,
+            "missing_title_words": missing_words,
+            "matched_title_words": matched_in_title,
+            "missing_covered_in_headings": missing_in_body,
+            "coverage_pct": int(round(scope_ratio * 100)),
+            "suggested_title": suggested,
+            "title_fix_prompt": prompt,
+        }
+        if best_candidate is None or rank_score > best_candidate[0]:
+            best_candidate = (rank_score, candidate_info)
+
+    return best_candidate[1] if best_candidate else None
+
+
+def find_title_fix_opportunities(
+    keywords: list[str | dict[str, Any]],
+    repo_scan: dict[str, Any],
+    profile: dict[str, Any] | None = None,
+    limit: int = 30,
+) -> list[dict[str, Any]]:
+    """Batch-scan keywords/clusters against the scanned repo to surface $0 Title-Fix quick wins."""
+    pages = list(repo_scan.get("pages") or [])
+    if not pages or not keywords:
+        return []
+
+    prof = profile or {}
+    brand_name = str(prof.get("name") or "")
+    domain = str(prof.get("domain") or "").rstrip("/")
+    brand_stems = build_competitor_brand_stems(
+        competitor_urls=list(prof.get("competitor_sitemaps") or []),
+        own_domain=domain,
+        own_brand_name=brand_name,
+        include_astro_defaults=bool((prof.get("toggles") or {}).get("astro_radar_enabled", True)),
+    )
+
+    dedup: dict[tuple[str, tuple[str, ...]], dict[str, Any]] = {}
+    for entry in keywords:
+        if isinstance(entry, dict):
+            kw = str(entry.get("primary_keyword") or entry.get("keyword") or entry.get("topic") or "").strip()
+            score = float(entry.get("opportunity_score") or entry.get("score") or entry.get("suggest_score") or 70.0)
+            source = str(entry.get("source_label") or entry.get("source") or "Research")
+        else:
+            kw = str(entry or "").strip()
+            score = 70.0
+            source = "Manual"
+
+        if not kw or is_competitor_brand_query(kw, brand_stems):
+            continue
+
+        fix = detect_title_fix(kw, pages, brand_name=brand_name)
+        if not fix:
+            continue
+
+        fix["priority_score"] = round(
+            min(
+                100.0,
+                score * 0.55
+                + fix["coverage_pct"] * 0.30
+                + len(fix["missing_covered_in_headings"]) * 8.0
+                + (10.0 if len(fix["missing_title_words"]) == 1 else 5.0),
+            ),
+            1,
+        )
+        fix["source"] = source
+        fix["existing_page_url"] = f"{domain}{fix['url_path']}" if domain else fix["url_path"]
+
+        key = (fix["rel_path"], tuple(sorted(fix["missing_title_words"])))
+        prev = dedup.get(key)
+        if prev is None or fix["priority_score"] > prev["priority_score"]:
+            dedup[key] = fix
+
+    ranked = sorted(
+        dedup.values(),
+        key=lambda x: (x["priority_score"], -len(x["missing_title_words"]), x["coverage_pct"]),
+        reverse=True,
+    )
+    return ranked[:limit]
 
 
 def generate_smart_discovery_seeds(

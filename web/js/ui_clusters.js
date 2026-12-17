@@ -4,10 +4,97 @@ import { state } from "./state.js";
 import { addClusterToKanban } from "./ui_kanban.js";
 import {
   openBriefForKeyword,
+  openBriefForTopicObj,
   openKeywordRecommenderModal,
   openSerpPeekForKeyword,
 } from "./ui_modals.js";
 import { escapeHtml, renderSparklineSvg, showToast } from "./utils.js";
+
+export function renderTitleFixesPanel() {
+  const sec = document.getElementById("titleFixesSection");
+  const tbody = document.getElementById("titleFixesBody");
+  const badge = document.getElementById("titleFixCountBadge");
+  if (!sec || !tbody) return;
+
+  const fixes = state.titleFixes || [];
+  if (!fixes.length) {
+    sec.classList.add("hidden");
+    tbody.innerHTML = "";
+    if (badge) badge.textContent = "0 Quick Wins";
+    return;
+  }
+
+  sec.classList.remove("hidden");
+  if (badge) badge.textContent = `${fixes.length} Quick Win${fixes.length === 1 ? "" : "s"}`;
+
+  tbody.innerHTML = fixes
+    .slice(0, 20)
+    .map((f, idx) => {
+      const score = Math.round(Number(f.priority_score || 70));
+      const scoreCls = score >= 75 ? "score-high" : score >= 55 ? "score-mid" : "score-low";
+      const missingChips = (f.missing_title_words || [])
+        .map((w) => `<span class="missing-word-chip">+${escapeHtml(w)}</span>`)
+        .join("");
+      const inH2Note =
+        f.missing_covered_in_headings && f.missing_covered_in_headings.length
+          ? `<div class="proof-note text-green">Already covered in H2/slug</div>`
+          : `<div class="proof-note">Query: "${escapeHtml(f.keyword || "")}"</div>`;
+      return `<tr>
+        <td><div class="score-pill ${scoreCls}">${score}</div></td>
+        <td>
+          <code>${escapeHtml(f.rel_path || "")}</code>
+          <div class="proof-note">Current: "${escapeHtml(f.existing_title || "")}"</div>
+        </td>
+        <td>
+          <div>${missingChips}</div>
+          ${inH2Note}
+        </td>
+        <td>
+          <div class="metric-text-sm"><strong>${escapeHtml(f.suggested_title || "")}</strong></div>
+          <div class="proof-note">${(f.suggested_title || "").length} chars · ${f.coverage_pct || 0}% topic match</div>
+        </td>
+        <td>
+          <div class="action-stack">
+            <button class="btn btn-primary btn-xs tf-copy-prompt" data-idx="${idx}">⚡ Copy Prompt</button>
+            <button class="btn btn-ghost btn-xs tf-open-brief" data-idx="${idx}">📝 Fix Brief</button>
+          </div>
+        </td>
+      </tr>`;
+    })
+    .join("");
+
+  const slice = fixes.slice(0, 20);
+  tbody.querySelectorAll(".tf-copy-prompt").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const fix = slice[Number(btn.getAttribute("data-idx"))];
+      if (!fix || !fix.title_fix_prompt) return;
+      navigator.clipboard.writeText(fix.title_fix_prompt);
+      const prev = btn.textContent;
+      btn.textContent = "✓ Copied";
+      setTimeout(() => {
+        btn.textContent = prev;
+      }, 1400);
+      showToast(`Copied Title-Fix Antigravity Prompt for ${fix.rel_path}!`);
+    });
+  });
+  tbody.querySelectorAll(".tf-open-brief").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const fix = slice[Number(btn.getAttribute("data-idx"))];
+      if (!fix) return;
+      openBriefForTopicObj(
+        {
+          primary_keyword: fix.keyword,
+          score: fix.priority_score || 78,
+          source: fix.source || "Title Fix",
+          site_status: `Title Fix: ${fix.rel_path}`,
+          title_fix: fix,
+          action_type: "title_fix",
+        },
+        { briefMode: "title_fix" }
+      );
+    });
+  });
+}
 
 export function buildFallbackRecommendationsFromClusters(clusters) {
   const eligible = clusters.filter(
@@ -194,13 +281,20 @@ export function renderKeywords(data) {
 export function renderClustersTable() {
   const tbody = document.getElementById("clustersTableBody");
   const hideCovered = document.getElementById("toggleHideCovered").checked;
+  const hideBrandEl = document.getElementById("toggleHideBrandNoise");
+  const hideBrandNoise = hideBrandEl ? hideBrandEl.checked : true;
   const serpEnabled = document.getElementById("toggleSerp").checked;
   const qFilter = document.getElementById("tableFilterInput").value.trim().toLowerCase();
   const intentFilter = document.getElementById("intentFilterSelect").value;
   const angleFilter = document.getElementById("angleFilterSelect").value;
 
   let hiddenDuplicates = 0;
+  let hiddenBrandNoise = 0;
   const filtered = state.clusters.filter((c) => {
+    if (hideBrandNoise && c.is_brand_noise) {
+      hiddenBrandNoise++;
+      return false;
+    }
     if (hideCovered && (c.repo_status === "already_covered" || c.repo_status === "in_kanban")) {
       hiddenDuplicates++;
       return false;
@@ -218,6 +312,7 @@ export function renderClustersTable() {
   document.getElementById("telemetryStats").innerHTML = `
     <span class="badge badge-cyan">Showing ${filtered.length} / ${state.clusters.length} Clusters</span>
     ${hiddenDuplicates > 0 ? `<span class="badge badge-green">🛡️ ${hiddenDuplicates} Covered/Planned Shielded</span>` : ""}
+    ${hiddenBrandNoise > 0 ? `<span class="badge badge-muted">🔇 ${hiddenBrandNoise} Brand Noise Quarantined</span>` : ""}
     ${tel.mode_used ? `<span class="badge badge-purple">Mode: ${escapeHtml(tel.mode_used === "edge" ? "Edge (#1)" : "Consensus (Top 20)")}</span>` : ""}
     <span class="badge badge-muted">Autocomplete: ${escapeHtml(tel.autocomplete_status || "n/a")}</span>
     <span class="badge badge-muted">Trends (${escapeHtml(tel.anchor_keyword || "anchor")}): ${escapeHtml(tel.trends_status || "off")}</span>
@@ -225,7 +320,7 @@ export function renderClustersTable() {
 
   if (!filtered.length) {
     tbody.innerHTML = `<tr><td colspan="6" class="empty-table-cell">
-      No clusters match the current filters (${hiddenDuplicates > 0 ? `${hiddenDuplicates} covered duplicates hidden` : "try another seed keyword"}).
+      No clusters match the current filters (${hiddenDuplicates > 0 ? `${hiddenDuplicates} covered duplicates hidden` : hiddenBrandNoise > 0 ? `${hiddenBrandNoise} competitor brand queries quarantined` : "try another seed keyword"}).
     </td></tr>`;
     return;
   }
@@ -234,7 +329,7 @@ export function renderClustersTable() {
     .map((c) => {
       const scoreCls =
         c.opportunity_score >= 70 ? "score-high" : c.opportunity_score >= 48 ? "score-mid" : "score-low";
-      const isCovered = c.repo_status === "already_covered" || c.repo_status === "in_kanban";
+      const isCovered = c.repo_status === "already_covered" || c.repo_status === "in_kanban" || !!c.is_brand_noise;
 
       const subRecs = (c.recommended_keywords || []).slice(1, 6);
       const variantsHtml = subRecs
@@ -279,9 +374,20 @@ export function renderClustersTable() {
           : "";
 
       const cachedSerp = state.serpCache[c.primary_keyword];
-      const serpMini = cachedSerp
+      const xray = cachedSerp && cachedSerp.serp_xray && cachedSerp.serp_xray.analyzed_count > 0 ? cachedSerp.serp_xray : null;
+      const serpMini = xray
+        ? `<div class="mt-xs"><span class="badge ${xray.beatable_score >= 75 ? "badge-green" : xray.beatable_score >= 55 ? "badge-cyan" : xray.beatable_score >= 35 ? "badge-amber" : "badge-red"}">Beatable ${xray.beatable_score}/100 · ${escapeHtml(xray.beatable_label)}</span></div>`
+        : cachedSerp
         ? `<div class="mt-xs"><span class="badge ${cachedSerp.openness_level === "high" ? "badge-green" : cachedSerp.openness_level === "low" ? "badge-red" : "badge-amber"}">${escapeHtml(cachedSerp.openness_label)}</span></div>`
         : "";
+
+      const brandNoiseBadge = c.is_brand_noise
+        ? `<div class="mt-xs"><span class="badge badge-red">Brand Noise (${escapeHtml(c.matched_brand || "competitor")})</span></div>`
+        : "";
+      const titleFixBadge =
+        c.title_fix && c.title_fix.missing_title_words && c.title_fix.missing_title_words.length
+          ? `<div class="mt-xs"><span class="badge badge-amber" title="Edit ${escapeHtml(c.title_fix.rel_path || "")} instead of writing from scratch">Title Fix: +${escapeHtml(c.title_fix.missing_title_words.join(", +"))}</span></div>`
+          : "";
 
       const recCount = (c.recommended_keywords || []).length || c.member_count || 1;
 
@@ -315,6 +421,8 @@ export function renderClustersTable() {
         </td>
         <td>
           <span class="badge ${repoBadgeCls}">${escapeHtml(c.repo_badge)}</span>
+          ${brandNoiseBadge}
+          ${titleFixBadge}
           ${pillarsLine}
           ${widgetsLine}
           ${serpMini}
@@ -322,6 +430,7 @@ export function renderClustersTable() {
         <td>
           <div class="action-stack">
             <button class="btn btn-primary btn-xs act-brief" data-kw="${escapeHtml(c.primary_keyword)}">📝 Brief</button>
+            ${c.title_fix && c.title_fix.title_fix_prompt ? `<button class="btn btn-secondary btn-xs act-copy-fix" data-kw="${escapeHtml(c.primary_keyword)}" title="Copy surgical Title-Fix Antigravity Prompt">⚡ Fix Prompt</button>` : ""}
             <button class="btn btn-ghost btn-xs act-kws" data-kw="${escapeHtml(c.primary_keyword)}" title="Cluster phrasing variants">📊 Variants (${recCount})</button>
             ${serpEnabled ? `<button class="btn btn-secondary btn-xs act-serp" data-kw="${escapeHtml(c.primary_keyword)}">🔍 Top 20</button>` : ""}
             <button class="btn btn-ghost btn-xs act-kanban" data-kw="${escapeHtml(c.primary_keyword)}" title="Add to Kanban">📌 + Kanban</button>
@@ -333,6 +442,16 @@ export function renderClustersTable() {
 
   tbody.querySelectorAll(".act-brief").forEach((btn) => {
     btn.addEventListener("click", () => openBriefForKeyword(btn.getAttribute("data-kw")));
+  });
+  tbody.querySelectorAll(".act-copy-fix").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const kw = btn.getAttribute("data-kw");
+      const cl = state.clusters.find((x) => x.primary_keyword === kw);
+      if (cl && cl.title_fix && cl.title_fix.title_fix_prompt) {
+        navigator.clipboard.writeText(cl.title_fix.title_fix_prompt);
+        showToast(`Copied Title-Fix Prompt for ${cl.title_fix.rel_path}!`);
+      }
+    });
   });
   tbody.querySelectorAll(".act-kws").forEach((btn) => {
     btn.addEventListener("click", () => openKeywordRecommenderModal(btn.getAttribute("data-kw")));

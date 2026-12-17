@@ -20,7 +20,9 @@ export function switchWorkspaceTab(tabName) {
 }
 
 export function updateTabCounters() {
-  const uniqueGaps = (state.competitorItems || []).filter((r) => r.status_code === "unique").length;
+  const uniqueGaps = (state.competitorItems || []).filter(
+    (r) => r.status_code === "unique" && !r.is_brand_noise
+  ).length;
   const auditIssues = ((state.auditReport && state.auditReport.rows) || []).filter(
     (r) => r.sev_code === "crit" || r.sev_code === "warn"
   ).length;
@@ -55,7 +57,7 @@ export function updateKpiBar() {
     unique = rows.filter((r) => r.sev_code === "ok").length;
     dupsOrIssues = rows.filter((r) => r.sev_code === "crit" || r.sev_code === "warn").length;
   } else if (tab === "competitors") {
-    const rows = state.competitorItems || [];
+    const rows = (state.competitorItems || []).filter((r) => !r.is_brand_noise);
     total = rows.length;
     unique = rows.filter((r) => r.status_code === "unique").length;
     dupsOrIssues = rows.filter((r) => r.status_code === "duplicate" || r.status_code === "similar").length;
@@ -71,12 +73,12 @@ export function updateKpiBar() {
     unique = total - pub;
     dupsOrIssues = pub;
   } else if (tab === "trends") {
-    const rows = state.trendTopics || [];
+    const rows = (state.trendTopics || []).filter((r) => !r.is_brand_noise);
     total = rows.length;
     unique = rows.filter((r) => r.status_code === "unique").length;
     dupsOrIssues = rows.filter((r) => r.status_code === "duplicate" || r.status_code === "similar").length;
   } else {
-    const rows = state.clusters || [];
+    const rows = (state.clusters || []).filter((c) => !c.is_brand_noise);
     total = rows.length;
     unique = rows.filter((c) => c.repo_status !== "already_covered" && c.repo_status !== "in_kanban").length;
     dupsOrIssues = rows.filter((c) => c.repo_status === "already_covered").length;
@@ -118,8 +120,11 @@ export function getFilteredTrendTopics() {
   const idx = sel ? Number(sel.value || 0) : 0;
   const qEl = document.getElementById("trendsSearchInput");
   const q = qEl ? qEl.value.trim().toLowerCase() : "";
+  const hideBrandEl = document.getElementById("toggleHideBrandNoise");
+  const hideBrandNoise = hideBrandEl ? hideBrandEl.checked : true;
 
   return rows.filter((r) => {
+    if (hideBrandNoise && r.is_brand_noise) return false;
     if (q) {
       const hay = `${r.topic} ${r.source} ${r.intent} ${r.trend_tag || ""}`.toLowerCase();
       if (!hay.includes(q)) return false;
@@ -358,7 +363,11 @@ export function getFilteredCompetitorItems() {
   const rows = state.competitorItems || [];
   const statusSel = document.getElementById("compStatusFilter");
   const st = statusSel ? statusSel.value : "all";
+  const hideBrandEl = document.getElementById("toggleHideBrandNoise");
+  const hideBrandNoise = hideBrandEl ? hideBrandEl.checked : true;
   return rows.filter((r) => {
+    if (st === "brand_noise") return !!r.is_brand_noise;
+    if (hideBrandNoise && r.is_brand_noise) return false;
     if (st === "unique") return r.status_code === "unique";
     if (st === "queued") return r.status_code === "queued";
     if (st === "duplicate") return r.status_code === "duplicate" || r.status_code === "similar";
@@ -372,8 +381,13 @@ export function renderCompetitorsTab() {
   if (!tbody) return;
 
   const filtered = getFilteredCompetitorItems();
-  const totalGaps = (state.competitorItems || []).filter((r) => r.status_code === "unique").length;
-  if (badge) badge.textContent = `${totalGaps} Unique Gaps (${(state.competitorItems || []).length} total)`;
+  const totalGaps = (state.competitorItems || []).filter(
+    (r) => r.status_code === "unique" && !r.is_brand_noise
+  ).length;
+  const brandCount = (state.competitorItems || []).filter((r) => r.is_brand_noise).length;
+  if (badge) {
+    badge.textContent = `${totalGaps} Unique Gaps (${(state.competitorItems || []).length} total${brandCount ? `, ${brandCount} brand noise` : ""})`;
+  }
 
   if (!filtered.length) {
     tbody.innerHTML = `<tr><td colspan="7" class="empty-table-cell">No competitor topics found yet. Click <strong>🔍 Scan Competitor Sitemaps</strong> above.</td></tr>`;
@@ -388,12 +402,15 @@ export function renderCompetitorsTab() {
       const refLink = r.competitor_url
         ? `<a href="${escapeHtml(r.competitor_url)}" target="_blank" rel="noopener" class="serp-link">${escapeHtml(r.topic)} ↗</a>`
         : escapeHtml(r.topic);
-      return `<tr class="${r.status_code === "duplicate" ? "row-dimmed" : ""}">
+      const brandTag = r.is_brand_noise
+        ? ` <span class="badge badge-red">Brand Noise (${escapeHtml(r.matched_brand || "competitor")})</span>`
+        : "";
+      return `<tr class="${r.status_code === "duplicate" || r.is_brand_noise ? "row-dimmed" : ""}">
         <td><div class="score-pill ${scoreCls}">${score}</div></td>
         <td>${statusBadgeHtml(r)}</td>
         <td><span class="badge badge-muted">${escapeHtml(r.trend_tag || "🌲 Evergreen")}</span></td>
         <td>
-          <div class="primary-kw">${refLink}</div>
+          <div class="primary-kw">${refLink}${brandTag}</div>
           ${r.matched_article && r.matched_article !== "—" ? `<div class="proof-note">Overlap: ${escapeHtml(r.matched_article)}</div>` : ""}
         </td>
         <td>

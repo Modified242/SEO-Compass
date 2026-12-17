@@ -6,6 +6,7 @@ export const state = {
   repoScan: null,
   siteIndex: null,
   clusters: [],
+  titleFixes: [],
   trendTopics: [],
   competitorSitemaps: [],
   competitorItems: [],
@@ -18,6 +19,7 @@ export const state = {
   articleKeywordsCache: {},
   activeBriefCluster: null,
   activeBriefData: null,
+  hideBrandNoise: true,
   activeTab: "clusters", // 'clusters' | 'trends' | 'competitors' | 'hubs' | 'kanban' | 'audit'
   uiLang: localStorage.getItem("seo_compass_lang") || "en",
   translations: {},

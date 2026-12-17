@@ -34,8 +34,12 @@ from .i18n import get_translations, normalize_lang
 from .llm_cascade import LLMCascadeClient
 from .profiles import ProfileManager, ProfileValidationError
 from .repo_scanner import (
+    build_competitor_brand_stems,
     build_internal_link_graph,
     check_local_cannibalization,
+    detect_competitor_brand_noise,
+    detect_title_fix,
+    find_title_fix_opportunities,
     generate_smart_discovery_seeds,
     scan_repository,
 )
@@ -209,6 +213,55 @@ class CompassAppContext:
     ) -> dict[str, Any]:
         return run_async(run_live_site_audit_async(profile, db=self.db, progress_cb=progress_cb))
 
+    def find_profile_title_fixes(
+        self,
+        profile: dict[str, Any],
+        extra_keywords: list[str | dict[str, Any]] | None = None,
+        limit: int = 30,
+    ) -> dict[str, Any]:
+        """Run the $0 Missing Title Word Detector against the profile's local HTML repo."""
+        pid = str(profile.get("id") or "astro-insight")
+        repo_scan = scan_repository(str(profile.get("repo_path") or ""))
+        candidates: list[str | dict[str, Any]] = list(extra_keywords or [])
+
+        if not candidates:
+            # Aggregate recent search clusters, cached competitor gaps, and profile seed suggestions
+            for hist in self.db.list_recent_searches(pid, limit=5):
+                rec = self.db.get_search_by_id(int(hist["id"]))
+                if rec and isinstance(rec.get("clusters"), list):
+                    for c in rec["clusters"]:
+                        if isinstance(c, dict) and c.get("primary_keyword"):
+                            candidates.append(c)
+                            for sk in (c.get("supporting_keywords") or [])[:4]:
+                                candidates.append(
+                                    {
+                                        "keyword": sk,
+                                        "score": float(c.get("opportunity_score") or 65.0),
+                                        "source": "Search History",
+                                    }
+                                )
+            cached_comp = self.db.get_cache(f"competitor_gaps:v1:{pid}", allow_stale=True) or {}
+            for item in (cached_comp.get("items") or [])[:120]:
+                if isinstance(item, dict) and not item.get("is_brand_noise"):
+                    candidates.append(item)
+            for seed in (profile.get("seed_suggestions") or []):
+                candidates.append({"keyword": str(seed), "score": 72.0, "source": "Profile Seed"})
+
+        fixes = find_title_fix_opportunities(
+            candidates,
+            repo_scan=repo_scan,
+            profile=profile,
+            limit=limit,
+        )
+        return {
+            "profile_id": pid,
+            "repo_accessible": bool(repo_scan.get("accessible")),
+            "repo_page_count": int(repo_scan.get("page_count") or 0),
+            "candidate_count": len(candidates),
+            "count": len(fixes),
+            "title_fixes": fixes,
+        }
+
     def run_competitor_gap_scan(
         self,
         profile: dict[str, Any],
@@ -308,8 +361,15 @@ class CompassAppContext:
         site_index = get_cached_site_index(profile, self.db, repo_scan=repo_scan)
         kanban_items = self.db.list_kanban(str(profile["id"]))
         upcoming_events = get_upcoming_celestial_events(days_ahead=60) if astro_enabled else []
+        comp_sitemaps = self.get_profile_competitors(profile)
+        brand_patterns = build_competitor_brand_stems(
+            competitor_urls=comp_sitemaps,
+            own_domain=str(profile.get("domain") or ""),
+            own_brand_name=str(profile.get("name") or ""),
+            include_astro_defaults=astro_enabled,
+        )
 
-        # Enrich every flat trend topic with seasonality & fuzzy live/kanban status
+        # Enrich every flat trend topic with seasonality, brand-noise check & fuzzy live/kanban status
         for rec in fused_topics:
             season_bonus, trend_tag = (
                 evaluate_seasonality(rec["topic"], upcoming_events, lang=lang)
@@ -319,6 +379,11 @@ class CompassAppContext:
             rec["score"] = min(100, int(rec["score"]) + season_bonus)
             rec["seasonality_bonus"] = season_bonus
             rec["trend_tag"] = trend_tag
+            brand_check = detect_competitor_brand_noise(rec["topic"], brand_patterns)
+            rec["is_brand_noise"] = bool(brand_check["is_brand_noise"])
+            rec["matched_brand"] = str(brand_check["matched_brand"])
+            if rec["is_brand_noise"]:
+                rec["score"] = min(int(rec["score"]), 15)
             check = check_topic_similarity(
                 rec["topic"], site_index["articles"], kanban_items=kanban_items, lang=lang
             )
@@ -328,12 +393,13 @@ class CompassAppContext:
             rec["matched_article"] = check["matched_title"]
             rec["matched_url"] = check["matched_url"]
 
-        fused_topics.sort(key=lambda r: (r["score"], r["hit_count"]), reverse=True)
+        fused_topics.sort(key=lambda r: (not r.get("is_brand_noise", False), r["score"], r["hit_count"]), reverse=True)
 
         # Feed fused multi-channel items into SEO Compass 1-Article-per-Cluster Scorer
+        profile_with_comps = {**profile, "competitor_sitemaps": comp_sitemaps}
         scored = cluster_and_score_keywords(
             raw_keywords=fused_topics,
-            profile=profile,
+            profile=profile_with_comps,
             repo_scan=repo_scan,
             kanban_items=kanban_items,
             db=self.db,
@@ -348,29 +414,46 @@ class CompassAppContext:
         clusters = scored["clusters"]
         self.db.save_search_history(str(profile["id"]), ", ".join(clean_seeds), clusters)
 
-        # Build Hub & Spokes clusters combining current trends + cached competitor gaps
+        # Surface $0 Title-Fix Quick Wins from discovered clusters + raw queries against local repo
+        title_fixes = find_title_fix_opportunities(
+            clusters + fused_topics,
+            repo_scan=repo_scan,
+            profile=profile_with_comps,
+            limit=25,
+        )
+
+        # Build Hub & Spokes clusters combining current trends + cached competitor gaps (excluding brand noise)
         cached_comp = self.db.get_cache(f"competitor_gaps:v1:{profile['id']}", allow_stale=True) or {}
-        comp_items = list(cached_comp.get("items") or [])
-        hub_clusters = build_hub_clusters(fused_topics + comp_items)
+        comp_items = [it for it in (cached_comp.get("items") or []) if not it.get("is_brand_noise")]
+        hub_clusters = build_hub_clusters(
+            [t for t in fused_topics if not t.get("is_brand_noise")] + comp_items
+        )
 
         # Dual-Mode TF-IDF Engine over Top-20 SERP corpus
         norm_mode = _normalize_extraction_mode(extraction_mode)
+        serp_xray: dict[str, Any] | None = None
         if isinstance(raw_corpus, list):
             articles_corpus = [str(doc) for doc in raw_corpus if isinstance(doc, str)]
         elif run_serp and clean_seeds:
             serp_data = inspect_serp_top10(clean_seeds[0], self.db, fetch_headings=True)
+            serp_xray = serp_data.get("serp_xray")
             articles_corpus = _build_articles_corpus(serp_data)
         else:
             articles_corpus = []
 
         keywords_data = extract_keywords(articles_corpus, mode=norm_mode)
 
+        brand_noise_count = sum(1 for r in fused_topics if r.get("is_brand_noise"))
         kpis = {
             "total": len(fused_topics),
-            "unique_gaps": sum(1 for r in fused_topics if r.get("status_code") == "unique"),
+            "unique_gaps": sum(
+                1 for r in fused_topics if r.get("status_code") == "unique" and not r.get("is_brand_noise")
+            ),
             "in_kanban": len(kanban_items),
             "duplicates": sum(1 for r in fused_topics if r.get("status_code") in ("duplicate", "similar")),
             "hub_clusters": len(hub_clusters),
+            "title_fixes": len(title_fixes),
+            "brand_noise": brand_noise_count,
         }
 
         return {
@@ -394,6 +477,10 @@ class CompassAppContext:
             "clusters": clusters,
             "trend_topics": fused_topics,
             "hub_clusters": hub_clusters,
+            "title_fixes": title_fixes,
+            "title_fix_count": len(title_fixes),
+            "brand_noise_count": brand_noise_count,
+            "serp_xray": serp_xray,
             "kpis": kpis,
             "keywords": keywords_data,
             "mode_used": norm_mode,
@@ -471,6 +558,10 @@ def create_handler(ctx: CompassAppContext) -> type[BaseHTTPRequestHandler]:
                             "dual_mode_tfidf",
                             "astro_ephemeris_eclipses",
                             "i18n_en_uk_hu",
+                            "title_fix_detector",
+                            "brand_noise_quarantine",
+                            "serp_beatable_xray",
+                            "antigravity_prompt_handoff",
                         ],
                     }
                 )
@@ -576,6 +667,20 @@ def create_handler(ctx: CompassAppContext) -> type[BaseHTTPRequestHandler]:
                 )
                 seeds = generate_smart_discovery_seeds(scan, astro_events, prof)
                 self._send_json({"profile_id": prof["id"], "seeds": seeds})
+                return
+
+            if path == "/api/title-fixes":
+                profile_id = (qs.get("profile_id") or ["astro-insight"])[0]
+                prof = ctx.profiles.get_profile(profile_id)
+                if not prof:
+                    self._send_json({"error": "Profile not found"}, 404)
+                    return
+                kw_param = (qs.get("keywords") or [""])[0]
+                extra_kws = [k.strip() for k in kw_param.split(",") if k.strip()] if kw_param else None
+                limit = int((qs.get("limit") or ["30"])[0])
+                limit = max(1, min(100, limit))
+                res = ctx.find_profile_title_fixes(prof, extra_keywords=extra_kws, limit=limit)
+                self._send_json(res)
                 return
 
             if path == "/api/kanban":
@@ -764,6 +869,19 @@ def create_handler(ctx: CompassAppContext) -> type[BaseHTTPRequestHandler]:
                 self._send_json({"brief_text": text})
                 return
 
+            if path == "/api/title-fixes":
+                profile_id = str(body.get("profile_id") or "astro-insight")
+                prof = ctx.profiles.get_profile(profile_id)
+                if not prof:
+                    self._send_json({"error": "Profile not found"}, 404)
+                    return
+                raw_kws = body.get("keywords")
+                extra_kws = raw_kws if isinstance(raw_kws, list) else None
+                limit = max(1, min(100, int(body.get("limit") or 30)))
+                res = ctx.find_profile_title_fixes(prof, extra_keywords=extra_kws, limit=limit)
+                self._send_json(res)
+                return
+
             if path == "/api/cannibalization":
                 profile_id = str(body.get("profile_id") or "astro-insight")
                 prof = ctx.profiles.get_profile(profile_id)
@@ -826,6 +944,13 @@ def create_handler(ctx: CompassAppContext) -> type[BaseHTTPRequestHandler]:
                 site_idx = get_cached_site_index(prof, ctx.db, repo_scan=repo_scan)
                 related_live = find_related_live_articles(pk, site_idx["articles"], limit=4)
 
+                if not cluster.get("title_fix") and repo_scan.get("pages"):
+                    detected_fix = detect_title_fix(
+                        pk, repo_scan["pages"], brand_name=str(prof.get("name") or "")
+                    )
+                    if detected_fix:
+                        cluster = {**cluster, "title_fix": detected_fix}
+
                 if article_keywords is None:
                     run_serp = bool(prof["toggles"].get("serp_peek_enabled", True))
                     run_trends_in_brief = bool(body.get("run_trends", False))
@@ -843,6 +968,7 @@ def create_handler(ctx: CompassAppContext) -> type[BaseHTTPRequestHandler]:
                         extraction_mode=extraction_mode,
                     )
 
+                brief_mode = str(body.get("brief_mode") or "").strip() or None
                 brief = generate_content_brief(
                     cluster,
                     prof,
@@ -851,6 +977,7 @@ def create_handler(ctx: CompassAppContext) -> type[BaseHTTPRequestHandler]:
                     llm_client=ctx.llm,
                     use_llm_cascade=bool(body.get("use_llm", True)),
                     related_live_articles=related_live,
+                    brief_mode=brief_mode,
                 )
                 brief["mode_used"] = extraction_mode
                 brief["keywords"] = (article_keywords or {}).get("tfidf_keywords", [])
